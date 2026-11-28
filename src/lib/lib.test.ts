@@ -7,8 +7,8 @@ import { richiestaSchema } from "./schema";
 
 const profilo = { sesso: "uomo", eta: 40, pesoKg: 80, altezzaCm: 180, attivita: "moderata", obiettivo: "mantenere" } as const;
 const r = richiestaSchema.parse({ profilo, alimentazione: "mediterranea", giorni: 1, frequenze: [{ alimento: "pesce", volteSettimana: 7 }] });
-const pasto = (kcal: number, nome = "riso") => ({
-  tipo: "pranzo", nome, ingredienti: [{ nome, grammi: 100 }], kcal, proteine: 30, carboidrati: 60, grassi: 20,
+const pasto = (kcal: number, nome = "riso", proteine = 30, carboidrati = 60, grassi = 20) => ({
+  tipo: "pranzo", nome, ingredienti: [{ nome, grammi: 100 }], kcal, proteine, carboidrati, grassi,
   minuti: 20, costoEuro: 4, procedimento: "",
 });
 
@@ -28,9 +28,10 @@ describe("nutrizione", () => {
 });
 
 describe("bilancio", () => {
-  const obiettivo = { kcal: 460, proteineG: 30, carboidratiG: 60, grassiG: 20 };
+  const obiettivo = { kcal: 2760, proteineG: 120, carboidratiG: 300, grassiG: 120 };
+  const tre = (nome: string) => [0, 1, 2].map(() => pasto(920, nome, 40, 100, 40));
   it("nessun avviso grave se il piano è in linea", () => {
-    const a = analizzaPiano({ giorni: [{ nome: "Lun", pasti: [pasto(460, "pesce")] }] }, r, obiettivo);
+    const a = analizzaPiano({ giorni: [{ nome: "Lun", pasti: tre("pesce") }] }, r, obiettivo);
     expect(a.filter((x) => x.gravita !== "info")).toEqual([]);
   });
   it("segnala calorie sotto il metabolismo basale e frequenze mancanti", () => {
