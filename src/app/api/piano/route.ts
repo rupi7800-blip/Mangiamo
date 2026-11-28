@@ -1,21 +1,19 @@
 import { NextResponse } from "next/server";
 import { richiestaSchema } from "@/lib/schema";
-import { calcolaMacro, fabbisognoKcal } from "@/lib/nutrition";
-import { limiteProteineG, ripartizioneFinale } from "@/lib/profili";
 import { analizzaPiano } from "@/lib/bilancio";
+import { obiettivoDa } from "@/lib/calcolo";
 import { ChiaveMancante, generaPiano } from "@/lib/ia";
+import { listaSpesa } from "@/lib/spesa";
 
 const MAX_TENTATIVI = 3;
+export const NOTA = "Indicazioni generali, non sostituiscono il parere di medico o dietista.";
 
 export async function POST(req: Request) {
   const parsed = richiestaSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success)
     return NextResponse.json({ errore: "Dati non validi", dettagli: parsed.error.flatten() }, { status: 400 });
   const r = parsed.data;
-
-  const kcal = r.kcalManuali ?? fabbisognoKcal(r.profilo);
-  const obiettivo = calcolaMacro(kcal, ripartizioneFinale(r));
-  const limite = limiteProteineG(r);
+  const { obiettivo, limite } = obiettivoDa(r);
 
   try {
     let piano = await generaPiano(r, obiettivo);
@@ -27,7 +25,7 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({
       obiettivo, calorieAutomatiche: r.kcalManuali === undefined, piano, avvisi,
-      nota: "Indicazioni generali, non sostituiscono il parere di medico o dietista.",
+      spesa: listaSpesa(piano, r.ingredienti), nota: NOTA,
     });
   } catch (e) {
     if (e instanceof ChiaveMancante)

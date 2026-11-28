@@ -48,3 +48,27 @@ describe("IA", () => {
   });
   it("rifiuta risposte senza JSON", () => expect(() => estraiPiano("ciao")).toThrow());
 });
+
+import { listaSpesa, sostituisciPastoNelPiano } from "./spesa";
+describe("spesa", () => {
+  const piano = { giorni: [
+    { nome: "Lun", pasti: [pasto(500, "Riso"), pasto(500, "pesce")] },
+    { nome: "Mar", pasti: [pasto(500, " riso ")] },
+  ] };
+  it("somma gli ingredienti ignorando maiuscole e spazi", () => {
+    const v = listaSpesa(piano);
+    expect(v.find((x) => x.nome === "riso")?.grammi).toBe(200);
+  });
+  it("mette in fondo ciò che è già disponibile", () => {
+    const v = listaSpesa(piano, ["riso"]);
+    expect(v[0].nome).toBe("pesce");
+    expect(v[1].giaDisponibile).toBe(true);
+  });
+  it("sostituisce un pasto senza toccare l'originale", () => {
+    const nuovo = pasto(300, "zuppa");
+    const p = sostituisciPastoNelPiano(piano, 0, 1, nuovo);
+    expect(p.giorni[0].pasti[1].nome).toBe("zuppa");
+    expect(piano.giorni[0].pasti[1].nome).toBe("pesce");
+    expect(() => sostituisciPastoNelPiano(piano, 5, 0, nuovo)).toThrow();
+  });
+});
