@@ -1,11 +1,14 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
 import { pastoSchema, pianoSchema, type Piano, type Richiesta } from "./schema";
+import { MAX_TOKEN, maxTokenPiano, modello, type Compito, type Consumo } from "./modelli";
 import type { Macro } from "./nutrition";
 import { REGOLE_ALIMENTAZIONE, REGOLE_PATOLOGIE } from "./profili";
 import type { Avviso } from "./bilancio";
 
 export class ChiaveMancante extends Error {}
 export class ChiaveNonValida extends Error {}
+export class RispostaTroncata extends Error {}
 
 /** La chiave dell'utente (intestazione) prevale su quella del server. Non viene mai registrata nei log. */
 export function risolviChiave(daUtente: string | null | undefined, daServer = process.env.ANTHROPIC_API_KEY): string {
@@ -48,33 +51,109 @@ export function estraiPiano(testo: string): Piano {
 
 type Pasto = Piano["giorni"][0]["pasti"][0];
 
-async function chiediJson(utente: string, apiKey: string): Promise<string> {
-  const client = new Anthropic({ apiKey });
+/** Una sola chiamata all'IA: sceglie il modello in base al compito e riporta i token consumati. */
+export async function chiedi(o: {
+  compito: Compito; sistema: string; utente: string; maxTokens: number; apiKey: string;
+}): Promise<{ testo: string; uso: Consumo }> {
+  const client = new Anthropic({ apiKey: o.apiKey });
   const risposta = await client.messages.create({
-    model: process.env.MANGIAMO_MODEL || "claude-sonnet-5-5",
-    max_tokens: 8000,
-    system: ISTRUZIONI,
-    messages: [{ role: "user", content: utente }],
+    model: modello(o.compito),
+    max_tokens: o.maxTokens,
+    system: o.sistema,
+    messages: [{ role: "user", content: o.utente }],
   });
-  return risposta.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+  if (risposta.stop_reason === "max_tokens") throw new RispostaTroncata("Risposta dell'IA troncata");
+  return {
+    testo: risposta.content.map((b) => (b.type === "text" ? b.text : "")).join(""),
+    uso: { input: risposta.usage?.input_tokens ?? 0, output: risposta.usage?.output_tokens ?? 0 },
+  };
 }
 
-export async function generaPiano(r: Richiesta, obiettivo: Macro, avvisiPrecedenti: Avviso[] = [], apiKey = ""): Promise<Piano> {
-  return estraiPiano(await chiediJson(costruisciRichiesta(r, obiettivo, avvisiPrecedenti), risolviChiave(apiKey)));
+function estraiOggetto(testo: string): unknown {
+  const inizio = testo.indexOf("{"), fine = testo.lastIndexOf("}");
+  if (inizio < 0 || fine < 0) throw new Error("Risposta dell'IA senza JSON");
+  return JSON.parse(testo.slice(inizio, fine + 1));
+}
+
+export async function generaPiano(
+  r: Richiesta, obiettivo: Macro, avvisiPrecedenti: Avviso[] = [], apiKey = "",
+): Promise<{ piano: Piano; uso: Consumo }> {
+  const { testo, uso } = await chiedi({
+    compito: "piano", sistema: ISTRUZIONI, apiKey: risolviChiave(apiKey),
+    utente: costruisciRichiesta(r, obiettivo, avvisiPrecedenti),
+    maxTokens: maxTokenPiano(r.giorni, r.pastiPerGiorno.length),
+  });
+  return { piano: estraiPiano(testo), uso };
 }
 
 export function estraiPasto(testo: string): Pasto {
-  const inizio = testo.indexOf("{"), fine = testo.lastIndexOf("}");
-  if (inizio < 0 || fine < 0) throw new Error("Risposta dell'IA senza JSON");
-  return pastoSchema.parse(JSON.parse(testo.slice(inizio, fine + 1)));
+  return pastoSchema.parse(estraiOggetto(testo));
 }
 
 /** Chiede un solo pasto alternativo, con calorie e macro simili. */
-export async function sostituisciPasto(r: Richiesta, obiettivo: Macro, vecchio: Pasto, giorno: string, apiKey = ""): Promise<Pasto> {
+export async function sostituisciPasto(
+  r: Richiesta, obiettivo: Macro, vecchio: Pasto, giorno: string, apiKey = "",
+): Promise<{ pasto: Pasto; uso: Consumo }> {
   const utente = costruisciRichiesta(r, obiettivo) +
     `\n\nSostituisci SOLO il pasto "${vecchio.nome}" (${vecchio.tipo}, ${giorno}): ${vecchio.kcal} kcal, ` +
     `P ${vecchio.proteine} g, C ${vecchio.carboidrati} g, G ${vecchio.grassi} g. ` +
     `Proponi un piatto diverso, con valori simili e gli stessi vincoli. ` +
     `Rispondi con UN SOLO oggetto JSON di pasto (non il piano intero), con "tipo": "${vecchio.tipo}".`;
-  return estraiPasto(await chiediJson(utente, risolviChiave(apiKey)));
+  const { testo, uso } = await chiedi({ compito: "piano", sistema: ISTRUZIONI, utente, maxTokens: MAX_TOKEN.pasto, apiKey: risolviChiave(apiKey) });
+  return { pasto: estraiPasto(testo), uso };
+}
+
+// ---------- Estrazione: testo libero -> alimenti (modello economico) ----------
+
+export const alimentiSchema = z.object({
+  alimenti: z.array(z.object({
+    nome: z.string().min(1).max(60),
+    quantita: z.number().nonnegative().nullable().optional(),
+    unita: z.string().max(10).nullable().optional(),
+  })).max(40),
+});
+export type Alimento = z.infer<typeof alimentiSchema>["alimenti"][number];
+
+const ISTRUZIONI_ESTRAZIONE = `Estrai gli alimenti da un testo in italiano. Rispondi SOLO con JSON valido:
+{"alimenti":[{"nome":"uova","quantita":2,"unita":"pz"}]}
+Converti i numeri scritti a parole ("due" -> 2). "unita" è una tra g, kg, ml, l, pz oppure null se non indicata; "quantita" è null se non indicata.
+"nome" è l'alimento al singolare o plurale naturale, senza quantità né articoli ("yogurt greco"). Ignora ciò che non è un alimento.`;
+
+export const MAX_TESTO_ESTRAZIONE = 500;
+
+export async function estraiAlimenti(testo: string, apiKey = ""): Promise<{ alimenti: Alimento[]; uso: Consumo }> {
+  const { testo: risposta, uso } = await chiedi({
+    compito: "estrazione", sistema: ISTRUZIONI_ESTRAZIONE, maxTokens: MAX_TOKEN.estrazione,
+    utente: testo.slice(0, MAX_TESTO_ESTRAZIONE), apiKey: risolviChiave(apiKey),
+  });
+  return { alimenti: alimentiSchema.parse(estraiOggetto(risposta)).alimenti, uso };
+}
+
+/** Testo breve per ogni alimento, usato nel campo "ingredienti" ("uova 2 pz", "yogurt greco 150 g"). */
+export function descriviAlimenti(alimenti: Alimento[]): string[] {
+  return alimenti.map((a) => [a.nome.trim(), a.quantita != null ? String(a.quantita).replace(".", ",") : "", a.quantita != null ? a.unita ?? "" : ""]
+    .filter(Boolean).join(" ")).filter(Boolean);
+}
+
+// ---------- Revisione: solo casi complessi (modello più accurato) ----------
+
+const ISTRUZIONI_REVISIONE = `Sei un revisore di piani alimentari. Controlla SOLO se il piano viola le regole indicate
+(alimenti vietati o sconsigliati, sale, glutine, lattosio, proteine, ecc.). Non commentare gusto o varietà.
+Rispondi SOLO con JSON valido: {"problemi":["..."]} con al massimo 5 frasi brevi in italiano; lista vuota se è tutto in regola.`;
+
+const revisioneSchema = z.object({ problemi: z.array(z.string().max(300)).max(5) });
+
+/** Versione compatta del piano per la revisione: nomi e ingredienti, senza procedimenti (meno token in ingresso). */
+export function riassuntoPiano(piano: Piano): string {
+  return piano.giorni.map((g) => `${g.nome}: ` + g.pasti.map((p) =>
+    `${p.tipo} ${p.nome} (${p.ingredienti.map((i) => `${i.nome} ${i.grammi}g`).join(", ")}; ${p.kcal} kcal)`).join(" | ")).join("\n");
+}
+
+export async function revisionePiano(r: Richiesta, piano: Piano, apiKey = ""): Promise<{ problemi: string[]; uso: Consumo }> {
+  const regole = [`Alimentazione: ${r.alimentazione}. ${REGOLE_ALIMENTAZIONE[r.alimentazione]}`, ...r.patologie.map((p) => REGOLE_PATOLOGIE[p].regola)].join("\n");
+  const { testo, uso } = await chiedi({
+    compito: "revisione", sistema: ISTRUZIONI_REVISIONE, maxTokens: MAX_TOKEN.revisione, apiKey: risolviChiave(apiKey),
+    utente: `Regole:\n${regole}\n\nPiano:\n${riassuntoPiano(piano)}`,
+  });
+  return { problemi: revisioneSchema.parse(estraiOggetto(testo)).problemi, uso };
 }
