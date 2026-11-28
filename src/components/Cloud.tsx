@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { archivioOnline, type Archivio } from "@/lib/archivio";
 
 type Famiglia = { id: string; nome: string; codice_invito: string; ruolo: string };
+type Membro = { utente_id: string; nome: string | null; ruolo: string; sono_io: boolean };
 
 function messaggio(e: unknown): string {
   const t = String((e as { message?: string })?.message ?? e);
@@ -56,6 +57,29 @@ function Accesso() {
   );
 }
 
+/** Una riga con un campo di testo e un pulsante, per chiedere o cambiare un nome. */
+function ChiediNome({ etichetta, iniziale, invia, annulla, bottone = "Salva" }: {
+  etichetta: string; iniziale: string; invia: (n: string) => Promise<string | null>; annulla?: () => void; bottone?: string;
+}) {
+  const [nome, setNome] = useState(iniziale);
+  const [msg, setMsg] = useState("");
+  const [lavoro, setLavoro] = useState(false);
+  return (
+    <form onSubmit={async (e) => {
+      e.preventDefault(); setLavoro(true); setMsg("");
+      const err = await invia(nome.trim()); setLavoro(false);
+      if (err) setMsg(err);
+    }}>
+      <label>{etichetta} <input value={nome} required maxLength={40} autoFocus onChange={(e) => setNome(e.target.value)} /></label>
+      <div className="riga">
+        <button className="sec pic" disabled={lavoro || !nome.trim()}>{bottone}</button>
+        {annulla && <button type="button" className="sec pic" onClick={annulla}>Annulla</button>}
+      </div>
+      {msg && <p className="avviso grave" role="alert">{msg}</p>}
+    </form>
+  );
+}
+
 function ScegliFamiglia({ elenco, scegli, ricarica }: { elenco: Famiglia[]; scegli: (f: Famiglia) => void; ricarica: () => void }) {
   const [nome, setNome] = useState("");
   const [codice, setCodice] = useState("");
@@ -91,11 +115,42 @@ function ScegliFamiglia({ elenco, scegli, ricarica }: { elenco: Famiglia[]; sceg
 }
 
 /** Gestisce accesso e famiglia; quando pronti mostra l'app con l'archivio condiviso. */
-export default function Cloud({ children }: { children: (archivio: Archivio, testa: React.ReactNode) => React.ReactNode }) {
+export default function Cloud({ children }: { children: (archivio: Archivio, testa: React.ReactNode, nomeUtente: string) => React.ReactNode }) {
   const [sessione, setSessione] = useState<Session | null | undefined>(undefined);
   const [famiglie, setFamiglie] = useState<Famiglia[] | null>(null);
   const [scelta, setScelta] = useState<Famiglia | null>(null);
   const [copiato, setCopiato] = useState(false);
+  const [nomeUtente, setNomeUtente] = useState<string | null | undefined>(undefined);
+  const [cambiaNome, setCambiaNome] = useState(false);
+  const [rinominaFam, setRinominaFam] = useState(false);
+  const [persone, setPersone] = useState<Membro[]>([]);
+
+  const idUtente = sessione?.user.id;
+  useEffect(() => {
+    if (!supabase || !idUtente) { setNomeUtente(undefined); return; }
+    supabase.from("profili").select("nome").maybeSingle().then(({ data }) => setNomeUtente(data?.nome ?? null));
+  }, [idUtente]);
+
+  const idFamiglia = scelta?.id;
+  useEffect(() => {
+    if (!supabase || !idFamiglia || !nomeUtente) { setPersone([]); return; }
+    supabase.rpc("elenco_membri", { p_famiglia: idFamiglia }).then(({ data }) => setPersone((data as Membro[]) ?? []));
+  }, [idFamiglia, nomeUtente]);
+
+  async function salvaNome(nome: string): Promise<string | null> {
+    if (!supabase || !idUtente) return "Accesso non disponibile.";
+    const { error } = await supabase.from("profili").upsert({ utente_id: idUtente, nome, aggiornato_il: new Date().toISOString() });
+    if (error) return messaggio(error);
+    setNomeUtente(nome); setCambiaNome(false);
+    return null;
+  }
+  async function salvaNomeFamiglia(nome: string): Promise<string | null> {
+    if (!supabase || !scelta) return "Famiglia non disponibile.";
+    const { error } = await supabase.from("famiglie").update({ nome }).eq("id", scelta.id);
+    if (error) return messaggio(error);
+    await caricaFamiglie(); setRinominaFam(false);
+    return null;
+  }
 
   useEffect(() => {
     if (!supabase) return;
@@ -120,22 +175,36 @@ export default function Cloud({ children }: { children: (archivio: Archivio, tes
   );
   if (sessione === undefined) return <Guscio><p>Un attimo…</p></Guscio>;
   if (!sessione) return <Guscio><Accesso /></Guscio>;
-  if (!famiglie) return <Guscio><p>Carico la tua famiglia…</p></Guscio>;
+  if (!famiglie || nomeUtente === undefined) return <Guscio><p>Carico la tua famiglia…</p></Guscio>;
+  if (nomeUtente === null) return (
+    <Guscio><fieldset><legend>Come ti chiami?</legend>
+      <p className="macro">Gli altri della tua famiglia vedranno questo nome, non la tua email. Potrai cambiarlo quando vuoi.</p>
+      <ChiediNome etichetta="Il tuo nome" iniziale="" invia={salvaNome} bottone="Continua" />
+    </fieldset></Guscio>
+  );
   if (!scelta) return <Guscio><ScegliFamiglia elenco={famiglie} scegli={setScelta} ricarica={caricaFamiglie} /></Guscio>;
 
   const testa = (
     <div className="scheda">
-      <b>{scelta.nome}</b>
+      {rinominaFam
+        ? <ChiediNome etichetta="Nome della famiglia" iniziale={scelta.nome} invia={salvaNomeFamiglia} annulla={() => setRinominaFam(false)} />
+        : <b>{scelta.nome} {scelta.ruolo === "admin" && <button type="button" className="sec pic" onClick={() => setRinominaFam(true)}>Cambia nome</button>}</b>}
       <div className="macro">Codice di invito: <b>{scelta.codice_invito}</b>{" "}
         <button type="button" className="sec pic" onClick={async () => { try { await navigator.clipboard.writeText(scelta.codice_invito); setCopiato(true); } catch {} }}>{copiato ? "Copiato" : "Copia"}</button>
       </div>
-      <div className="macro">{sessione.user.email}</div>
+      {persone.length > 0 && (
+        <div className="macro">Persone con accesso: {persone.map((p) => `${p.nome ?? "(non ha ancora scelto un nome)"}${p.sono_io ? " (tu)" : ""}`).join(", ")}</div>
+      )}
+      {cambiaNome
+        ? <ChiediNome etichetta="Il tuo nome" iniziale={nomeUtente} invia={salvaNome} annulla={() => setCambiaNome(false)} />
+        : <div className="macro">Accesso come <b>{nomeUtente}</b></div>}
       <div className="riga" style={{ marginTop: 8 }}>
+        {!cambiaNome && <button type="button" className="sec pic" onClick={() => setCambiaNome(true)}>Cambia il mio nome</button>}
         {famiglie.length > 1 && <button type="button" className="sec pic" onClick={() => setScelta(null)}>Cambia famiglia</button>}
         <button type="button" className="sec pic" onClick={() => supabase!.auth.signOut()}>Esci</button>
       </div>
     </div>
   );
   // La chiave obbliga a ripartire da zero cambiando famiglia: i dati di una non finiscono nell'altra.
-  return <div key={scelta.id}>{children(archivio!, testa)}</div>;
+  return <div key={scelta.id}>{children(archivio!, testa, nomeUtente)}</div>;
 }

@@ -10,7 +10,7 @@ Nota: nel piano gratuito un progetto inattivo per circa una settimana viene mess
 
 ## Passi
 1. Crea un progetto Supabase (piano gratuito) e scegli la regione più vicina (eu-central-1).
-2. Applica `supabase/migrations/0001_famiglie.sql` (SQL Editor, oppure `supabase db push`).
+2. Applica in ordine `supabase/migrations/0001_famiglie.sql` e `0002_nomi_utenti.sql` (SQL Editor, oppure `supabase db push`).
 3. In Authentication, Providers, Email: lascia attivo l'accesso con email e password.
    Il servizio di posta incluso nel piano gratuito invia pochi messaggi all'ora: per la conferma
    dell'email conviene collegare un tuo servizio di posta, oppure disattivare "Confirm email"
@@ -26,3 +26,7 @@ Nota: nel piano gratuito un progetto inattivo per circa una settimana viene mess
 - Tutti i membri leggono e modificano le persone (anche i figli, che non hanno bisogno di un accesso).
 - Le regole di sicurezza sono nel database (Row Level Security): chi non è nella famiglia non vede nulla.
 - Se due persone modificano la stessa scheda nello stesso momento, vale l'ultimo salvataggio.
+
+## Nomi
+- Ogni utente sceglie il proprio nome al primo accesso e lo può cambiare. Gli altri della famiglia vedono quel nome, mai l'email.
+- Le persone del piano (anche i figli) hanno il nome che scrivi tu; chi ha creato la famiglia può cambiarne il nome.

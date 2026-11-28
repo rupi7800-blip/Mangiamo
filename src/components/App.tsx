@@ -25,13 +25,15 @@ function Spunte({ voci, scelte, cambia }: { voci: readonly string[]; scelte: str
   ))}</div>;
 }
 
-export default function App({ archivio, testa }: { archivio: Archivio; testa?: ReactNode }) {
+export default function App({ archivio, testa, nomeIniziale }: { archivio: Archivio; testa?: ReactNode; nomeIniziale?: string }) {
   const [chiave, setChiave] = useState("");
   const [ricorda, setRicorda] = useState(true);
   const [membri, setMembri] = useState<Membro[]>(() => [nuovoMembro("Io")]);
   const [attivoId, setAttivoId] = useState("");
   const [pronto, setPronto] = useState(false);
   const [erroreArchivio, setErroreArchivio] = useState("");
+  const [primoAvvio, setPrimoAvvio] = useState(false);
+  const [primoNome, setPrimoNome] = useState(nomeIniziale ?? "");
   const [nuovoNome, setNuovoNome] = useState("");
   const [conferma, setConferma] = useState(false);
   const [lavoro, setLavoro] = useState<string | null>(null); // id della persona in corso, o "pasto"
@@ -51,8 +53,9 @@ export default function App({ archivio, testa }: { archivio: Archivio; testa?: R
       try {
         const m = await archivio.carica();
         if (!vivo) return;
-        const lista = m.length ? m : [nuovoMembro("Io")];
-        ultimoSalvato.current = JSON.stringify(m.length ? lista : []);
+        const lista = m.length ? m : [nuovoMembro(nomeIniziale || "Persona")];
+        ultimoSalvato.current = JSON.stringify(m);
+        setPrimoAvvio(m.length === 0); // nessuna persona: chiedo il nome invece di inventarlo
         setMembri(lista);
         setAttivoId((cur) => (lista.some((x) => x.id === cur) ? cur : lista.some((x) => x.id === leggi(ATTIVO)) ? leggi(ATTIVO)! : lista[0].id));
         setPronto(true); setErroreArchivio("");
@@ -66,7 +69,7 @@ export default function App({ archivio, testa }: { archivio: Archivio; testa?: R
 
   // Salva (con una breve attesa) ogni volta che le persone cambiano.
   useEffect(() => {
-    if (!pronto) return;
+    if (!pronto || primoAvvio) return;
     const istantanea = JSON.stringify(membri);
     if (istantanea === ultimoSalvato.current) return;
     daSalvare.current = true;
@@ -76,7 +79,7 @@ export default function App({ archivio, testa }: { archivio: Archivio; testa?: R
       finally { daSalvare.current = false; }
     }, 700);
     return () => clearTimeout(t);
-  }, [membri, pronto, archivio]);
+  }, [membri, pronto, primoAvvio, archivio]);
   // Se la pagina viene chiusa o nascosta con modifiche in attesa, salva subito.
   const membriRef = useRef(membri);
   membriRef.current = membri;
@@ -158,6 +161,27 @@ export default function App({ archivio, testa }: { archivio: Archivio; testa?: R
   const elencoSpesa = vista === "famiglia" ? spesaFamiglia : esito?.spesa ?? [];
   const copia = () => navigator.clipboard?.writeText(elencoSpesa.filter((v) => !v.giaDisponibile).map((v) => `${v.nome}: ${v.grammi} g`).join("\n"));
   const occupato = lavoro !== null;
+
+  if (pronto && primoAvvio) {
+    return (
+      <main>
+        <h1>{NOME_APP}</h1>
+        {testa}
+        {erroreArchivio && <p className="avviso attenzione" role="alert">{erroreArchivio}</p>}
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          modifica(attivo.id, (m) => ({ ...m, nome: primoNome.trim() || "Persona" }));
+          setPrimoAvvio(false);
+        }}>
+          <fieldset><legend>Chi sei?</legend>
+            <label>Come ti chiami? <input value={primoNome} required maxLength={30} autoFocus onChange={(e) => setPrimoNome(e.target.value)} /></label>
+            <p className="macro">È il nome della prima persona del piano. Potrai aggiungerne altre e cambiare i nomi quando vuoi.</p>
+            <button className="invio">Continua</button>
+          </fieldset>
+        </form>
+      </main>
+    );
+  }
 
   return (
     <main>
