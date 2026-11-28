@@ -8,7 +8,6 @@ import {
 } from "@/lib/famiglia";
 
 const CHIAVE = "mangiamo-chiave-ia";
-const RICORDA = "mangiamo-ricorda-chiave";
 /** Il browser può rifiutare la memoria (navigazione privata, dati bloccati). */
 const memoriaDisponibile = () => { try { localStorage.setItem("mangiamo-prova", "1"); localStorage.removeItem("mangiamo-prova"); return true; } catch { return false; } };
 const ATTIVO = "mangiamo-attivo";
@@ -30,7 +29,8 @@ function Spunte({ voci, scelte, cambia }: { voci: readonly string[]; scelte: str
 
 export default function App({ archivio, testa, nomeIniziale }: { archivio: Archivio; testa?: ReactNode; nomeIniziale?: string }) {
   const [chiave, setChiave] = useState("");
-  const [ricorda, setRicorda] = useState(true);
+  const [salvata, setSalvata] = useState(""); // chiave già memorizzata su questo dispositivo
+  const [esitoChiave, setEsitoChiave] = useState("");
   const [memoriaOk, setMemoriaOk] = useState(true);
   const [membri, setMembri] = useState<Membro[]>(() => [nuovoMembro("Io")]);
   const [attivoId, setAttivoId] = useState("");
@@ -51,8 +51,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const ultimoSalvato = useRef("");
   useEffect(() => {
     setMemoriaOk(memoriaDisponibile());
-    const k = leggi(CHIAVE); if (k) setChiave(k);
-    if (leggi(RICORDA) === "0") setRicorda(false);
+    const k = leggi(CHIAVE); if (k) { setChiave(k); setSalvata(k); }
     let vivo = true;
     const carica = async () => {
       if (daSalvare.current) return; // non sovrascrivere modifiche non ancora salvate
@@ -105,13 +104,13 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const attivo = membri.find((m) => m.id === attivoId) ?? membri[0];
   const d = attivo.dati;
   const esito = attivo.esito;
-  /** Salva la chiave appena viene scritta (se l'utente vuole ricordarla), senza aspettare "Crea il piano". */
-  const cambiaChiave = (v: string) => { setChiave(v); if (ricorda) scrivi(CHIAVE, v.trim() || null); };
-  const cambiaRicorda = () => {
-    const r = !ricorda; setRicorda(r);
-    scrivi(RICORDA, r ? "1" : "0");
-    scrivi(CHIAVE, r ? chiave.trim() || null : null);
+  const salvaChiave = () => {
+    const v = chiave.trim(); if (!v) return;
+    scrivi(CHIAVE, v);
+    if (leggi(CHIAVE) === v) { setSalvata(v); setEsitoChiave("Chiave salvata su questo dispositivo."); }
+    else setEsitoChiave("Il browser non ha permesso di salvarla: dovrai riscriverla ogni volta.");
   };
+  const rimuoviChiave = () => { scrivi(CHIAVE, null); setChiave(""); setSalvata(""); setEsitoChiave("Chiave rimossa da questo dispositivo."); };
   const intestazioni = (): Record<string, string> => (chiave.trim() ? { "x-chiave-ia": chiave.trim() } : {});
 
   const modifica = (id: string, f: (m: Membro) => Membro) => setMembri((p) => p.map((m) => (m.id === id ? f(m) : m)));
@@ -204,9 +203,15 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
       <fieldset><legend>Chiave IA</legend>
         <label>La tua chiave API Anthropic
-          <input type="password" autoComplete="off" value={chiave} onChange={(e) => cambiaChiave(e.target.value)} placeholder="sk-ant-…" />
+          <input type="password" autoComplete="off" value={chiave} onChange={(e) => { setChiave(e.target.value); setEsitoChiave(""); }} placeholder="sk-ant-…" />
         </label>
-        <label className="spunta"><input type="checkbox" checked={ricorda} onChange={cambiaRicorda} />Ricordala su questo dispositivo</label>
+        <div className="riga">
+          <button type="button" className="sec pic" onClick={salvaChiave} disabled={!chiave.trim() || chiave.trim() === salvata}>Salva chiave</button>
+          <button type="button" className="sec pic" onClick={rimuoviChiave} disabled={!salvata && !chiave}>Rimuovi</button>
+        </div>
+        <p className="macro" role="status">
+          {esitoChiave || (salvata && chiave.trim() === salvata ? "Chiave salvata su questo dispositivo." : chiave.trim() ? "Chiave non ancora salvata: premi «Salva chiave» per ritrovarla la prossima volta." : "Nessuna chiave salvata.")}
+        </p>
         {!memoriaOk && <p className="avviso attenzione" role="alert">Questo browser non permette di ricordare la chiave (navigazione privata o dati bloccati): dovrai riscriverla ogni volta.</p>}
         <p className="macro">La chiave resta nel tuo browser e viene inviata solo per creare il piano. Non viene salvata sul server.
           Puoi crearla su console.anthropic.com.</p>
