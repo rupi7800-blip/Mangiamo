@@ -92,12 +92,14 @@ button.grande{width:100%;font-size:16px}
     <div class="riga" style="align-items:flex-end">
       <label for="nuovo">Aggiungi una persona<input id="nuovo" placeholder="Nome"></label>
       <button type="button" class="sec" id="agg" style="margin-bottom:6px">Aggiungi</button>
+      <button type="button" class="sec" id="rim" style="margin-bottom:6px" hidden>Rimuovi</button>
     </div>
     <p class="mu">I dati restano su questo dispositivo. Ogni persona ha il proprio profilo, la propria alimentazione e il proprio piano.</p>
   </fieldset>
 
   <form id="f">
     <fieldset><legend id="lp">Profilo</legend>
+      <label for="nome">Nome<input id="nome" maxlength="30" autocomplete="off"></label>
       <div class="riga">
         <label for="sesso">Sesso<select id="sesso"><option>uomo</option><option>donna</option></select></label>
         <label for="eta">Età<input id="eta" type="number" inputmode="numeric"></label>
@@ -195,7 +197,7 @@ const MEMBRI=[
 const CASA=["riso","ceci","zucchine","olio","lenticchie","pane"];
 const $=s=>document.querySelector(s), K="mangiamo-anteprima-chiave";
 const nf=n=>n.toLocaleString("it-IT"), euro=n=>n.toFixed(2).replace(".",",");
-let att=0, vista="piano"; const creato=new Set();
+let att=0, vista="piano", conferma=false;
 let salvata="";
 try{const k=localStorage.getItem(K);if(k){$("#chiave").value=k;salvata=k}}catch(e){}
 function statoChiave(msg){
@@ -211,11 +213,12 @@ $("#togli").onclick=()=>{try{localStorage.removeItem(K)}catch(e){}salvata="";$("
 statoChiave();
 
 function chips(){
-  $("#chips").innerHTML=MEMBRI.map((m,i)=>`<button type="button" class="chip" role="tab" data-i="${i}" aria-selected="${i===att}">${m.nome}${creato.has(i)?" ✓":""}</button>`).join("");
+  $("#chips").innerHTML=MEMBRI.map((m,i)=>`<button type="button" class="chip" role="tab" data-i="${i}" aria-selected="${i===att}">${m.nome.replace(/&/g,"&amp;").replace(/</g,"&lt;")}${m.fatto?" ✓":""}</button>`).join("");
 }
 function carica(){
   const m=MEMBRI[att], d=m.d;
-  $("#lp").textContent="Profilo di "+m.nome;
+  $("#lp").textContent="Profilo di "+m.nome; $("#nome").value=m.nome;
+  $("#rim").hidden=MEMBRI.length<2; $("#rim").textContent="Rimuovi "+m.nome;
   $("#sesso").value=d.sesso;$("#eta").value=d.eta;$("#peso").value=d.peso;$("#alt").value=d.alt;
   $("#att").value=d.att;$("#obi").value=d.obi;$("#ali").value=d.ali;$("#bud").value=d.bud;$("#ing").value=d.ing;$("#fre").value=d.fre;
   $("#vai").textContent="Crea il piano per "+m.nome;
@@ -227,7 +230,7 @@ function voci(ms){
   return [...tot].map(([n,q])=>({n,q,c:CASA.some(d=>n.includes(d))})).sort((a,b)=>a.c-b.c||a.n.localeCompare(b.n,"it"));
 }
 function mostra(){
-  const ha=creato.has(att), fam=MEMBRI.filter((_,i)=>creato.has(i));
+  const ha=!!MEMBRI[att].fatto, fam=MEMBRI.filter(x=>x.fatto);
   $("#ris").hidden=!ha && fam.length<2;
   $("#t3").hidden=fam.length<2;
   $("#t1").disabled=$("#t2").disabled=!ha;
@@ -255,14 +258,33 @@ function mostra(){
 }
 function crea(tutti){
   if(!$("#chiave").value.trim()){ $("#msg").textContent="Inserisci prima la tua chiave IA."; return }
-  (tutti?MEMBRI.map((_,i)=>i):[att]).forEach(i=>creato.add(i));
+  (tutti?MEMBRI:[MEMBRI[att]]).forEach(x=>x.fatto=true);
   vista="piano"; $("#msg").textContent="Piano di esempio pronto (nell'app vera lo crea l'IA con la tua chiave).";
   chips(); mostra(); $("#ris").scrollIntoView({behavior:"smooth"});
 }
 $("#f").addEventListener("submit",e=>{e.preventDefault();crea(false)});
 $("#tutti").onclick=()=>crea(true);
-$("#chips").addEventListener("click",e=>{const b=e.target.closest("[data-i]");if(b){att=+b.dataset.i;vista=creato.has(att)?"piano":vista;carica()}});
-$("#agg").onclick=()=>{$("#msg").textContent="Nell'app vera puoi aggiungere altre persone; in questa anteprima ci sono due persone di esempio."};
+$("#chips").addEventListener("click",e=>{const b=e.target.closest("[data-i]");if(b){att=+b.dataset.i;vista=MEMBRI[att].fatto?"piano":vista;conferma=false;carica()}});
+const KF=K+"-fam";
+function salvaFam(){try{localStorage.setItem(KF,JSON.stringify(MEMBRI.map(({fatto,...m})=>m)))}catch(e){}}
+function ripristina(){try{const o=JSON.parse(localStorage.getItem(KF)||"null");
+  if(Array.isArray(o)&&o.length&&o.every(m=>m&&typeof m.nome==="string"&&m.d&&Array.isArray(m.giorni)&&m.ob&&m.alt)){MEMBRI.length=0;o.forEach(m=>MEMBRI.push(m))}}catch(e){}}
+$("#nome").addEventListener("input",()=>{
+  const m=MEMBRI[att]; m.nome=$("#nome").value.trim().slice(0,30)||"Persona";
+  $("#lp").textContent="Profilo di "+m.nome; $("#vai").textContent="Crea il piano per "+m.nome; $("#rim").textContent="Rimuovi "+m.nome;
+  chips(); mostra(); salvaFam();
+});
+$("#agg").onclick=()=>{
+  const nome=$("#nuovo").value.trim().slice(0,30)||"Persona "+(MEMBRI.length+1), base=JSON.parse(JSON.stringify(MEMBRI[0]));
+  base.nome=nome; base.fatto=false; base.ctrl="Piano di esempio copiato da "+MEMBRI[0].nome+"; nell'app vera lo crea l'IA sui dati di "+nome+".";
+  MEMBRI.push(base); att=MEMBRI.length-1; $("#nuovo").value=""; conferma=false; vista="piano"; salvaFam(); carica();
+  $("#msg").textContent=nome+" è stata aggiunta: premi «Crea il piano» per vedere un piano di esempio.";
+};
+$("#rim").onclick=()=>{
+  if(MEMBRI.length<2)return;
+  if(!conferma){conferma=true;$("#rim").textContent="Conferma: rimuovi "+MEMBRI[att].nome;return}
+  MEMBRI.splice(att,1); att=0; conferma=false; vista="piano"; salvaFam(); carica();
+};
 $("#piano").addEventListener("click",e=>{
   const b=e.target.closest("button[data-g]"); if(!b) return;
   const m=MEMBRI[att], p=m.giorni[b.dataset.g].p, i=+b.dataset.p, prec=p[i], a=m.alt[prec.t];
@@ -274,7 +296,7 @@ $("#copia").onclick=async()=>{
   const t=window._voci.filter(v=>!v.c).map(v=>`${v.n}: ${v.q} g`).join("\n");
   try{await navigator.clipboard.writeText(t);$("#copia").textContent="Copiato"}catch(x){$("#copia").textContent="Seleziona e copia a mano"}
 };
-carica();
+ripristina(); carica();
 </script>
 </body>
 </html>
