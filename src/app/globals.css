@@ -1,0 +1,10 @@
+body{font-family:system-ui,sans-serif;max-width:860px;margin:0 auto;padding:16px;background:#fafaf7;color:#222}
+fieldset{border:1px solid #ccc;border-radius:8px;margin:12px 0;padding:12px}
+label{display:block;margin:6px 0;font-size:14px}
+input,select,textarea{padding:6px;margin-left:6px;max-width:100%}
+.riga{display:flex;gap:12px;flex-wrap:wrap}
+button{background:#2f7d4f;color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:16px;cursor:pointer}
+button:disabled{opacity:.5}
+.avviso{padding:8px;border-radius:6px;margin:4px 0}
+.info{background:#e8f0fe}.attenzione{background:#fff3cd}.grave{background:#f8d7da}
+.pasto{border-top:1px solid #ddd;padding:8px 0}
