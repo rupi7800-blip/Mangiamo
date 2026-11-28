@@ -23,31 +23,33 @@ export const richiestaSchema = z.object({
   patologie: z.array(z.enum(PATOLOGIE)).default([]),
   esigenze: z.string().max(300).optional(), // es. "turni di notte", "gara di ciclismo"
   kcalManuali: z.number().int().min(1000).max(6000).optional(),
-  ingredienti: z.array(z.string().min(1)).max(80).default([]),
+  ingredienti: z.array(z.string().trim().min(1).max(80)).max(80).default([]),
   giorni: z.number().int().min(1).max(7).default(7),
-  pastiPerGiorno: z.array(z.enum(TIPI_PASTO)).min(1).default(["colazione", "pranzo", "cena"]),
+  pastiPerGiorno: z.array(z.enum(TIPI_PASTO)).min(1).max(5)
+    .refine((a) => new Set(a).size === a.length, "Pasti ripetuti").default(["colazione", "pranzo", "cena"]),
   minutiPerPasto: z.number().int().min(5).max(240).default(30),
   budgetSettimanaleEuro: z.number().min(5).max(1000).optional(),
   frequenze: z.array(z.object({
-    alimento: z.string().min(1),
+    alimento: z.string().trim().min(1).max(60),
     volteSettimana: z.number().int().min(0).max(21),
-  })).default([]),
+  })).max(30).default([]),
 });
 export type Richiesta = z.infer<typeof richiestaSchema>;
 
+// Limiti generosi: proteggono i costi (il piano rientra nei prompt) senza rifiutare risposte normali dell'IA.
 export const pastoSchema = z.object({
-  tipo: z.string(),
-  nome: z.string(),
-  ingredienti: z.array(z.object({ nome: z.string(), grammi: z.number(), categoria: z.string().optional() })),
+  tipo: z.string().max(40),
+  nome: z.string().max(200),
+  ingredienti: z.array(z.object({ nome: z.string().max(80), grammi: z.number(), categoria: z.string().max(40).optional() })).max(40),
   kcal: z.number(),
   proteine: z.number(),
   carboidrati: z.number(),
   grassi: z.number(),
   minuti: z.number(),
   costoEuro: z.number(),
-  procedimento: z.string(),
+  procedimento: z.string().max(2000),
 });
 export const pianoSchema = z.object({
-  giorni: z.array(z.object({ nome: z.string(), pasti: z.array(pastoSchema) })).min(1),
+  giorni: z.array(z.object({ nome: z.string().max(40), pasti: z.array(pastoSchema).max(10) })).min(1).max(7),
 });
 export type Piano = z.infer<typeof pianoSchema>;

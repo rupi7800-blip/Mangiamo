@@ -64,6 +64,10 @@ describe("spesa", () => {
     expect(v[0].nome).toBe("pesce");
     expect(v[1].giaDisponibile).toBe(true);
   });
+  it("riconosce come già in casa un ingrediente scritto con quantità", () => {
+    const v = listaSpesa(piano, ["riso 200 g", "pesce 1.5 kg"]);
+    expect(v.every((x) => x.giaDisponibile)).toBe(true);
+  });
   it("sostituisce un pasto senza toccare l'originale", () => {
     const nuovo = pasto(300, "zuppa");
     const p = sostituisciPastoNelPiano(piano, 0, 1, nuovo);

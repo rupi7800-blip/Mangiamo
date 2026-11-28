@@ -1,6 +1,7 @@
 import type { Avviso } from "./bilancio";
 import type { Piano } from "./schema";
 import type { VoceSpesa } from "./spesa";
+import type { Consumo } from "./modelli";
 
 /** Valori dei campi del modulo di una persona (i numeri restano testo finché non si invia). */
 export type Dati = {
@@ -12,6 +13,7 @@ export type Dati = {
 export type Esito = {
   obiettivo: { kcal: number; proteineG: number; carboidratiG: number; grassiG: number };
   calorieAutomatiche: boolean; piano: Piano; avvisi: Avviso[]; spesa: VoceSpesa[]; nota: string;
+  consumo?: Consumo; // token usati per questo piano (somma di tutte le chiamate)
   richiesta: unknown; // la richiesta con cui è stato creato, serve a "Cambia pasto"
 };
 

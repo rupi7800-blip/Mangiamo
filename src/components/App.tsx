@@ -3,6 +3,7 @@ import { NOME_APP } from "@/lib/config";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ALIMENTAZIONI, ATTIVITA, OBIETTIVI, PATOLOGIE, TIPI_PASTO } from "@/lib/schema";
 import type { Archivio } from "@/lib/archivio";
+import { sommaConsumo } from "@/lib/modelli";
 import {
   costruisciCorpo, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
 } from "@/lib/famiglia";
@@ -111,6 +112,18 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     else setEsitoChiave("Il browser non ha permesso di salvarla: dovrai riscriverla ogni volta.");
   };
   const rimuoviChiave = () => { scrivi(CHIAVE, null); setChiave(""); setSalvata(""); setEsitoChiave("Chiave rimossa da questo dispositivo."); };
+  async function interpretaIngredienti() {
+    if (!d.ingredienti.trim() || inCorso.current) return;
+    if (!chiave.trim()) { setErrore("Inserisci prima la tua chiave IA."); return; }
+    inCorso.current = true; setLavoro("estrai"); setErrore("");
+    try {
+      const res = await fetch("/api/estrai", { method: "POST", headers: intestazioni(), body: JSON.stringify({ testo: d.ingredienti }) });
+      const dati = await res.json();
+      if (res.ok && dati.ingredienti?.length) agg("ingredienti", dati.ingredienti.join(", "));
+      else setErrore(dati.errore || "Non ho trovato alimenti nel testo.");
+    } catch { setErrore("Connessione non riuscita."); }
+    finally { setLavoro(null); inCorso.current = false; }
+  }
   const intestazioni = (): Record<string, string> => (chiave.trim() ? { "x-chiave-ia": chiave.trim() } : {});
 
   const modifica = (id: string, f: (m: Membro) => Membro) => setMembri((p) => p.map((m) => (m.id === id ? f(m) : m)));
@@ -161,7 +174,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         method: "POST", headers: intestazioni(), body: JSON.stringify({ richiesta: esito.richiesta, piano: esito.piano, giorno, pasto }),
       });
       const dati = await res.json();
-      if (res.ok) modifica(attivo.id, (m) => ({ ...m, esito: { ...(m.esito as Esito), piano: dati.piano, avvisi: dati.avvisi, spesa: dati.spesa } }));
+      if (res.ok) modifica(attivo.id, (m) => ({ ...m, esito: { ...(m.esito as Esito), piano: dati.piano, avvisi: dati.avvisi, spesa: dati.spesa, consumo: sommaConsumo((m.esito as Esito).consumo, dati.consumo) } }));
       else setErrore(dati.errore || "Errore");
     } catch { setErrore("Connessione non riuscita."); }
     finally { setLavoro(null); inCorso.current = false; }
@@ -260,7 +273,10 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             <label>Minuti per pasto <input type="number" inputMode="numeric" value={d.minuti} onChange={(e) => agg("minuti", e.target.value)} /></label>
             <label>Budget settimanale (€) <input type="number" inputMode="numeric" value={d.budget} onChange={(e) => agg("budget", e.target.value)} /></label>
           </div>
-          <label>Ingredienti disponibili (separati da virgola) <input value={d.ingredienti} onChange={(e) => agg("ingredienti", e.target.value)} /></label>
+          <label>Ingredienti disponibili (anche in frase, es. «due uova e 150 g di yogurt greco») <input value={d.ingredienti} onChange={(e) => agg("ingredienti", e.target.value)} /></label>
+          <div><button type="button" className="sec pic" disabled={occupato || !d.ingredienti.trim()} onClick={interpretaIngredienti}>
+            {lavoro === "estrai" ? "Leggo…" : "Interpreta con l'IA"}
+          </button></div>
           <label>Quante volte a settimana, formato alimento:volte (es. pesce:3, legumi:4) <input value={d.frequenze} onChange={(e) => agg("frequenze", e.target.value)} /></label>
         </fieldset>
         <button className="invio" disabled={occupato || d.pasti.length === 0}>
@@ -292,6 +308,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             <div className="scheda">
               <b>{attivo.nome}: {esito.obiettivo.kcal} kcal al giorno</b> {esito.calorieAutomatiche ? "(calcolate)" : "(scelte da te)"}
               <div className="macro">Proteine {esito.obiettivo.proteineG} g · Carboidrati {esito.obiettivo.carboidratiG} g · Grassi {esito.obiettivo.grassiG} g</div>
+              {esito.consumo && <div className="macro">Token usati: {esito.consumo.input.toLocaleString("it-IT")} in ingresso, {esito.consumo.output.toLocaleString("it-IT")} in uscita</div>}
             </div>
             {esito.avvisi.map((a, i) => <div key={i} className={`avviso ${a.gravita}`}>{a.testo}</div>)}
           </>)}

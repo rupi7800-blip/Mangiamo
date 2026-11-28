@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { richiestaSchema } from "@/lib/schema";
-import { analizzaPiano } from "@/lib/bilancio";
-import { obiettivoDa } from "@/lib/calcolo";
-import { ChiaveMancante, ChiaveNonValida, generaPiano } from "@/lib/ia";
 import Anthropic from "@anthropic-ai/sdk";
+import { richiestaSchema } from "@/lib/schema";
+import { analizzaPiano, type Avviso } from "@/lib/bilancio";
+import { obiettivoDa } from "@/lib/calcolo";
+import { ChiaveMancante, ChiaveNonValida, ErroreRisposta, RispostaTroncata, generaPiano, revisionePiano } from "@/lib/ia";
+import { casoComplesso, modello, sommaConsumo, type Consumo } from "@/lib/modelli";
 import { listaSpesa } from "@/lib/spesa";
 
 const MAX_TENTATIVI = 3;
@@ -15,25 +16,62 @@ export async function POST(req: Request) {
     return NextResponse.json({ errore: "Dati non validi", dettagli: parsed.error.flatten() }, { status: 400 });
   const r = parsed.data;
   const { obiettivo, limite } = obiettivoDa(r);
-  const chiave = req.headers.get("x-chiave-ia");
+  const chiave = req.headers.get("x-chiave-ia") ?? "";
 
   try {
-    let piano = await generaPiano(r, obiettivo, [], chiave ?? "");
+    let consumo: Consumo = { input: 0, output: 0 };
+    let { piano, uso } = await generaPiano(r, obiettivo, [], chiave);
+    consumo = sommaConsumo(consumo, uso);
     let avvisi = analizzaPiano(piano, r, obiettivo, limite);
     // Se ci sono squilibri, l'IA corregge il piano (massimo 3 tentativi in tutto).
+    // Se una correzione fallisce, si tiene l'ultimo piano valido e si avvisa: i token spesi restano contati.
+    let correzioneFallita = false;
     for (let t = 1; t < MAX_TENTATIVI && avvisi.some((a) => a.gravita !== "info"); t++) {
-      piano = await generaPiano(r, obiettivo, avvisi, chiave ?? "");
-      avvisi = analizzaPiano(piano, r, obiettivo, limite);
+      try {
+        const nuovo = await generaPiano(r, obiettivo, avvisi, chiave);
+        consumo = sommaConsumo(consumo, nuovo.uso);
+        piano = nuovo.piano;
+        avvisi = analizzaPiano(piano, r, obiettivo, limite);
+      } catch (e) {
+        if (e instanceof ChiaveMancante || e instanceof ChiaveNonValida || e instanceof Anthropic.AuthenticationError) throw e;
+        if (e instanceof ErroreRisposta) consumo = sommaConsumo(consumo, e.uso);
+        correzioneFallita = true;
+        break;
+      }
     }
+    if (correzioneFallita)
+      avvisi = [...avvisi, { gravita: "info", testo: "Non è stato possibile correggere il piano: sono rimasti gli avvisi qui sopra." }];
+
+    // Revisione con il modello più accurato, solo per i casi complessi.
+    let revisione = false;
+    if (casoComplesso(r)) {
+      try {
+        const rev = await revisionePiano(r, piano, chiave);
+        consumo = sommaConsumo(consumo, rev.uso);
+        revisione = true;
+        const note: Avviso[] = rev.problemi.map((testo) => ({ gravita: "attenzione", testo: `Revisione: ${testo}` }));
+        avvisi = [...avvisi, ...note];
+      } catch (e) {
+        if (e instanceof ChiaveMancante || e instanceof ChiaveNonValida || e instanceof Anthropic.AuthenticationError) throw e;
+        if (e instanceof ErroreRisposta) consumo = sommaConsumo(consumo, e.uso);
+        avvisi = [...avvisi, { gravita: "info", testo: "La revisione finale non è stata possibile: controlla il piano con attenzione." }];
+      }
+    }
+
     return NextResponse.json({
       obiettivo, calorieAutomatiche: r.kcalManuali === undefined, piano, avvisi,
       spesa: listaSpesa(piano, r.ingredienti), nota: NOTA,
+      consumo, modelli: { piano: modello("piano"), ...(revisione ? { revisione: modello("revisione") } : {}) },
     });
   } catch (e) {
     if (e instanceof ChiaveMancante)
       return NextResponse.json({ errore: "Inserisci la tua chiave IA nelle impostazioni dell'app." }, { status: 401 });
     if (e instanceof ChiaveNonValida || e instanceof Anthropic.AuthenticationError)
       return NextResponse.json({ errore: "Chiave IA non valida. Controllala e riprova." }, { status: 401 });
+    if (e instanceof RispostaTroncata)
+      return NextResponse.json({ errore: "Il piano è troppo lungo: riduci i giorni o i pasti e riprova.", consumo: e.uso }, { status: 502 });
+    if (e instanceof ErroreRisposta)
+      return NextResponse.json({ errore: "La risposta dell'IA non era utilizzabile: riprova.", consumo: e.uso }, { status: 502 });
     return NextResponse.json({ errore: "Errore nella generazione del piano." }, { status: 502 });
   }
 }
