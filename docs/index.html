@@ -79,7 +79,11 @@ button.grande{width:100%;font-size:16px}
   <fieldset><legend>Chiave IA</legend>
     <label for="chiave">La tua chiave API Anthropic
       <input id="chiave" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
-    <label class="sp" for="ricorda"><input id="ricorda" type="checkbox" checked>Ricordala su questo dispositivo</label>
+    <div class="riga">
+      <button type="button" class="sec pic" id="salvak">Salva chiave</button>
+      <button type="button" class="sec pic" id="togli">Rimuovi</button>
+    </div>
+    <p class="mu" id="stk" role="status" style="margin-top:8px"></p>
     <p class="mu" style="margin-top:8px">La chiave resta nel tuo browser e viene inviata solo per creare il piano. Non viene salvata sul server. Puoi crearla su console.anthropic.com.</p>
   </fieldset>
 
@@ -192,7 +196,19 @@ const CASA=["riso","ceci","zucchine","olio","lenticchie","pane"];
 const $=s=>document.querySelector(s), K="mangiamo-anteprima-chiave";
 const nf=n=>n.toLocaleString("it-IT"), euro=n=>n.toFixed(2).replace(".",",");
 let att=0, vista="piano"; const creato=new Set();
-try{const k=localStorage.getItem(K);if(k)$("#chiave").value=k}catch(e){}
+let salvata="";
+try{const k=localStorage.getItem(K);if(k){$("#chiave").value=k;salvata=k}}catch(e){}
+function statoChiave(msg){
+  const v=$("#chiave").value.trim();
+  $("#stk").textContent=msg||(salvata&&v===salvata?"Chiave salvata su questo dispositivo.":v?"Chiave non ancora salvata: premi «Salva chiave» per ritrovarla la prossima volta.":"Nessuna chiave salvata.");
+  $("#salvak").disabled=!v||v===salvata; $("#togli").disabled=!salvata&&!v;
+}
+$("#chiave").addEventListener("input",()=>statoChiave());
+$("#salvak").onclick=()=>{const v=$("#chiave").value.trim();if(!v)return;
+  try{localStorage.setItem(K,v);if(localStorage.getItem(K)!==v)throw 0;salvata=v;statoChiave("Chiave salvata su questo dispositivo.")}
+  catch(e){statoChiave("Il browser non ha permesso di salvarla: dovrai riscriverla ogni volta.")}};
+$("#togli").onclick=()=>{try{localStorage.removeItem(K)}catch(e){}salvata="";$("#chiave").value="";statoChiave("Chiave rimossa da questo dispositivo.")};
+statoChiave();
 
 function chips(){
   $("#chips").innerHTML=MEMBRI.map((m,i)=>`<button type="button" class="chip" role="tab" data-i="${i}" aria-selected="${i===att}">${m.nome}${creato.has(i)?" ✓":""}</button>`).join("");
@@ -238,7 +254,6 @@ function mostra(){
   window._voci=lista;
 }
 function crea(tutti){
-  try{ $("#ricorda").checked ? localStorage.setItem(K,$("#chiave").value.trim()) : localStorage.removeItem(K) }catch(x){}
   if(!$("#chiave").value.trim()){ $("#msg").textContent="Inserisci prima la tua chiave IA."; return }
   (tutti?MEMBRI.map((_,i)=>i):[att]).forEach(i=>creato.add(i));
   vista="piano"; $("#msg").textContent="Piano di esempio pronto (nell'app vera lo crea l'IA con la tua chiave).";
