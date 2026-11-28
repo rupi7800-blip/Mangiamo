@@ -1,0 +1,35 @@
+:root{--v:#2f7d4f;--vs:#e6f2ea;--bordo:#d9d9d2;--sf:#fff}
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;margin:0 auto;max-width:900px;padding:12px;background:#f6f6f1;color:#222;line-height:1.4}
+h1{margin:8px 0}
+fieldset{border:1px solid var(--bordo);border-radius:12px;margin:12px 0;padding:12px;background:var(--sf)}
+legend{font-weight:600;padding:0 6px}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;margin:6px 0;flex:1 1 140px}
+label.spunta{flex-direction:row;align-items:center;gap:6px;flex:0 0 auto;padding:6px 10px;border:1px solid var(--bordo);border-radius:20px;background:#fafafa}
+input,select{font-size:16px;padding:10px;border:1px solid var(--bordo);border-radius:8px;width:100%;background:#fff}
+input[type=checkbox]{width:auto;padding:0}
+.riga{display:flex;gap:10px;flex-wrap:wrap}
+button{background:var(--v);color:#fff;border:0;border-radius:10px;padding:12px 20px;font-size:16px;cursor:pointer;min-height:44px}
+button.sec{background:var(--vs);color:#1f5a37}
+button.pic{padding:6px 12px;min-height:36px;font-size:14px}
+button:disabled{opacity:.5}
+.invio{width:100%}
+.avviso{padding:10px;border-radius:8px;margin:6px 0;font-size:14px}
+.info{background:#e8f0fe}.attenzione{background:#fff3cd}.grave{background:#f8d7da}
+.scheda{background:var(--sf);border:1px solid var(--bordo);border-radius:12px;padding:12px;margin:10px 0}
+.pasto{border-top:1px solid #eee;padding:10px 0}
+.pasto:first-of-type{border-top:0}
+.macro{font-size:13px;color:#555}
+.schede{display:flex;gap:8px;margin:12px 0}
+.schede button{flex:1;background:#fff;color:#222;border:1px solid var(--bordo)}
+.schede button.on{background:var(--v);color:#fff}
+.spesa li{list-style:none;padding:6px 0;border-bottom:1px solid #eee}
+.spesa ul{padding:0;margin:0}
+.fatto{text-decoration:line-through;color:#888}
+@media (max-width:520px){body{padding:8px}label{flex-basis:45%}label.spunta{flex-basis:auto}}
+@media print{form,.schede,button{display:none!important}body{background:#fff}}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.chip{background:#fff;color:#222;border:1px solid var(--bordo);border-radius:999px;padding:8px 16px;min-height:40px}
+.chip.on{background:var(--v);color:#fff;border-color:var(--v)}
+.aggiungi{align-items:flex-end}
+.aggiungi button{margin-bottom:6px}

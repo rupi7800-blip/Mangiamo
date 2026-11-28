@@ -1,0 +1,58 @@
+import type { Piano, Richiesta } from "./schema";
+import type { Macro } from "./nutrition";
+import { metabolismoBasale } from "./nutrition";
+
+export type Avviso = { gravita: "info" | "attenzione" | "grave"; testo: string };
+
+const media = (n: number[]) => (n.length ? n.reduce((a, b) => a + b, 0) / n.length : 0);
+const scarto = (valore: number, obiettivo: number) => (obiettivo ? (valore - obiettivo) / obiettivo : 0);
+
+/** Controlla il piano rispetto agli obiettivi e ai vincoli. Funzione pura, niente IA. */
+export function analizzaPiano(
+  piano: Piano, r: Richiesta, obiettivo: Macro, limiteProteineG?: number,
+): Avviso[] {
+  const avvisi: Avviso[] = [];
+  const g = piano.giorni;
+  const tot = (f: (p: Piano["giorni"][0]["pasti"][0]) => number) =>
+    media(g.map((d) => d.pasti.reduce((s, p) => s + f(p), 0)));
+
+  const kcal = tot((p) => p.kcal), pro = tot((p) => p.proteine);
+  const car = tot((p) => p.carboidrati), gra = tot((p) => p.grassi);
+
+  const sk = scarto(kcal, obiettivo.kcal);
+  if (Math.abs(sk) > 0.1)
+    avvisi.push({ gravita: "attenzione", testo: `Calorie medie ${Math.round(kcal)} contro un obiettivo di ${obiettivo.kcal} (${sk > 0 ? "+" : ""}${Math.round(sk * 100)}%).` });
+  if (kcal < metabolismoBasale(r.profilo))
+    avvisi.push({ gravita: "grave", testo: "Le calorie medie sono sotto il metabolismo basale: piano troppo restrittivo." });
+
+  for (const [nome, v, o] of [["proteine", pro, obiettivo.proteineG], ["carboidrati", car, obiettivo.carboidratiG], ["grassi", gra, obiettivo.grassiG]] as const) {
+    const s = scarto(v, o);
+    if (Math.abs(s) > 0.2)
+      avvisi.push({ gravita: "attenzione", testo: `Squilibrio di ${nome}: ${Math.round(v)} g al giorno contro ${o} g (${s > 0 ? "+" : ""}${Math.round(s * 100)}%).` });
+  }
+  if (limiteProteineG && pro > limiteProteineG)
+    avvisi.push({ gravita: "grave", testo: `Proteine medie ${Math.round(pro)} g sopra il limite di ${limiteProteineG} g per la tua condizione.` });
+  if (pro < 0.8 * r.profilo.pesoKg && !limiteProteineG)
+    avvisi.push({ gravita: "attenzione", testo: "Proteine sotto 0,8 g per kg di peso." });
+
+  // Frequenze richieste per alimento
+  for (const f of r.frequenze) {
+    const chiave = f.alimento.toLowerCase();
+    const volte = g.filter((d) => d.pasti.some((p) => p.ingredienti.some((i) => `${i.nome} ${i.categoria ?? ""}`.toLowerCase().includes(chiave)))).length;
+    const atteso = Math.round((f.volteSettimana * r.giorni) / 7);
+    if (volte !== atteso)
+      avvisi.push({ gravita: "info", testo: `"${f.alimento}" compare in ${volte} giorni, richiesti circa ${atteso}.` });
+  }
+
+  const tempoMax = Math.max(0, ...g.flatMap((d) => d.pasti.map((p) => p.minuti)));
+  if (tempoMax > r.minutiPerPasto * 1.15)
+    avvisi.push({ gravita: "info", testo: `Alcuni pasti richiedono ${tempoMax} minuti, oltre i ${r.minutiPerPasto} disponibili.` });
+
+  if (r.budgetSettimanaleEuro) {
+    const spesa = g.reduce((s, d) => s + d.pasti.reduce((a, p) => a + p.costoEuro, 0), 0);
+    const budget = (r.budgetSettimanaleEuro * r.giorni) / 7;
+    if (spesa > budget * 1.1)
+      avvisi.push({ gravita: "attenzione", testo: `Costo stimato ${spesa.toFixed(0)} € sopra il budget di ${budget.toFixed(0)} €.` });
+  }
+  return avvisi;
+}

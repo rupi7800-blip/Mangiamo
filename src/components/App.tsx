@@ -1,0 +1,329 @@
+"use client";
+import { NOME_APP } from "@/lib/config";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ALIMENTAZIONI, ATTIVITA, OBIETTIVI, PATOLOGIE, TIPI_PASTO } from "@/lib/schema";
+import type { Archivio } from "@/lib/archivio";
+import {
+  costruisciCorpo, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
+} from "@/lib/famiglia";
+
+const CHIAVE = "mangiamo-chiave-ia";
+const ATTIVO = "mangiamo-attivo";
+const leggi = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const scrivi = (k: string, v: string | null) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} };
+
+function Scelta({ valore, opzioni, cambia, id }: { valore: string; opzioni: readonly string[]; cambia: (v: string) => void; id: string }) {
+  return <select id={id} value={valore} onChange={(e) => cambia(e.target.value)}>{opzioni.map((o) => <option key={o}>{o}</option>)}</select>;
+}
+
+function Spunte({ voci, scelte, cambia }: { voci: readonly string[]; scelte: string[]; cambia: (v: string[]) => void }) {
+  return <div className="riga">{voci.map((v) => (
+    <label className="spunta" key={v}>
+      <input type="checkbox" checked={scelte.includes(v)}
+        onChange={() => cambia(scelte.includes(v) ? scelte.filter((x) => x !== v) : [...scelte, v])} />{v}
+    </label>
+  ))}</div>;
+}
+
+export default function App({ archivio, testa, nomeIniziale }: { archivio: Archivio; testa?: ReactNode; nomeIniziale?: string }) {
+  const [chiave, setChiave] = useState("");
+  const [ricorda, setRicorda] = useState(true);
+  const [membri, setMembri] = useState<Membro[]>(() => [nuovoMembro("Io")]);
+  const [attivoId, setAttivoId] = useState("");
+  const [pronto, setPronto] = useState(false);
+  const [erroreArchivio, setErroreArchivio] = useState("");
+  const [primoAvvio, setPrimoAvvio] = useState(false);
+  const [primoNome, setPrimoNome] = useState(nomeIniziale ?? "");
+  const [nuovoNome, setNuovoNome] = useState("");
+  const [conferma, setConferma] = useState(false);
+  const [lavoro, setLavoro] = useState<string | null>(null); // id della persona in corso, o "pasto"
+  const [errore, setErrore] = useState("");
+  const [vista, setVista] = useState<"piano" | "spesa" | "famiglia">("piano");
+  const [presi, setPresi] = useState<string[]>([]);
+  const inCorso = useRef(false);
+
+  // Carica la chiave IA (solo su questo dispositivo) e le persone dall'archivio.
+  const daSalvare = useRef(false);
+  const ultimoSalvato = useRef("");
+  useEffect(() => {
+    const k = leggi(CHIAVE); if (k) setChiave(k);
+    let vivo = true;
+    const carica = async () => {
+      if (daSalvare.current) return; // non sovrascrivere modifiche non ancora salvate
+      try {
+        const m = await archivio.carica();
+        if (!vivo) return;
+        const lista = m.length ? m : [nuovoMembro(nomeIniziale || "Persona")];
+        ultimoSalvato.current = JSON.stringify(m);
+        setPrimoAvvio(m.length === 0); // nessuna persona: chiedo il nome invece di inventarlo
+        setMembri(lista);
+        setAttivoId((cur) => (lista.some((x) => x.id === cur) ? cur : lista.some((x) => x.id === leggi(ATTIVO)) ? leggi(ATTIVO)! : lista[0].id));
+        setPronto(true); setErroreArchivio("");
+      } catch { if (vivo) setErroreArchivio("Non riesco a leggere i dati della famiglia. Controlla la connessione."); }
+    };
+    carica();
+    const alRitorno = () => { if (document.visibilityState === "visible" && archivio.condiviso) carica(); };
+    document.addEventListener("visibilitychange", alRitorno);
+    return () => { vivo = false; document.removeEventListener("visibilitychange", alRitorno); };
+  }, [archivio]);
+
+  // Salva (con una breve attesa) ogni volta che le persone cambiano.
+  useEffect(() => {
+    if (!pronto || primoAvvio) return;
+    const istantanea = JSON.stringify(membri);
+    if (istantanea === ultimoSalvato.current) return;
+    daSalvare.current = true;
+    const t = setTimeout(async () => {
+      try { await archivio.salva(membri); ultimoSalvato.current = istantanea; setErroreArchivio(""); }
+      catch { setErroreArchivio("Salvataggio non riuscito: le modifiche restano qui e riprovo alla prossima modifica."); }
+      finally { daSalvare.current = false; }
+    }, 700);
+    return () => clearTimeout(t);
+  }, [membri, pronto, primoAvvio, archivio]);
+  // Se la pagina viene chiusa o nascosta con modifiche in attesa, salva subito.
+  const membriRef = useRef(membri);
+  membriRef.current = membri;
+  useEffect(() => {
+    const subito = (e: Event) => {
+      if (daSalvare.current && (e.type === "pagehide" || document.visibilityState === "hidden")) {
+        const istantanea = JSON.stringify(membriRef.current);
+        archivio.salva(membriRef.current).then(() => { ultimoSalvato.current = istantanea; }).catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", subito);
+    window.addEventListener("pagehide", subito);
+    return () => { document.removeEventListener("visibilitychange", subito); window.removeEventListener("pagehide", subito); };
+  }, [archivio]);
+  useEffect(() => { if (attivoId) scrivi(ATTIVO, attivoId); }, [attivoId]);
+
+  const attivo = membri.find((m) => m.id === attivoId) ?? membri[0];
+  const d = attivo.dati;
+  const esito = attivo.esito;
+  const intestazioni = (): Record<string, string> => (chiave.trim() ? { "x-chiave-ia": chiave.trim() } : {});
+
+  const modifica = (id: string, f: (m: Membro) => Membro) => setMembri((p) => p.map((m) => (m.id === id ? f(m) : m)));
+  const agg = <K extends keyof Dati>(campo: K, v: Dati[K]) => modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, [campo]: v } }));
+
+  function aggiungi(e: React.FormEvent) {
+    e.preventDefault();
+    const m = nuovoMembro(nuovoNome || `Persona ${membri.length + 1}`);
+    setMembri((p) => [...p, m]); setAttivoId(m.id); setNuovoNome(""); setVista("piano"); setConferma(false);
+  }
+  function rimuovi() {
+    if (membri.length < 2) return;
+    if (!conferma) { setConferma(true); return; }
+    const resto = membri.filter((m) => m.id !== attivo.id);
+    setMembri(resto); setAttivoId(resto[0].id); setConferma(false);
+  }
+  const scegli = (id: string) => { setAttivoId(id); setConferma(false); setErrore(""); setPresi([]); };
+
+  /** Crea il piano di una persona. Restituisce false se c'è stato un errore. */
+  async function creaPer(m: Membro): Promise<boolean> {
+    const corpo = costruisciCorpo(m.dati);
+    setLavoro(m.id);
+    try {
+      const res = await fetch("/api/piano", { method: "POST", headers: intestazioni(), body: JSON.stringify(corpo) });
+      const dati = await res.json();
+      if (!res.ok) { setErrore(`${m.nome}: ${dati.errore || "Errore"}`); return false; }
+      modifica(m.id, (x) => ({ ...x, esito: { ...dati, richiesta: corpo } }));
+      return true;
+    } catch { setErrore("Connessione non riuscita."); return false; }
+    finally { setLavoro(null); }
+  }
+
+  async function crea(tutti: boolean) {
+    if (inCorso.current) return;
+    if (!chiave.trim()) { setErrore("Inserisci prima la tua chiave IA."); return; }
+    scrivi(CHIAVE, ricorda ? chiave.trim() : null);
+    inCorso.current = true; setErrore(""); setPresi([]);
+    try {
+      for (const m of tutti ? membri : [attivo]) if (!(await creaPer(m))) break;
+      setVista("piano");
+    } finally { inCorso.current = false; }
+  }
+
+  async function cambiaPasto(giorno: number, pasto: number) {
+    if (!esito || inCorso.current) return;
+    inCorso.current = true; setLavoro("pasto"); setErrore("");
+    try {
+      const res = await fetch("/api/sostituisci", {
+        method: "POST", headers: intestazioni(), body: JSON.stringify({ richiesta: esito.richiesta, piano: esito.piano, giorno, pasto }),
+      });
+      const dati = await res.json();
+      if (res.ok) modifica(attivo.id, (m) => ({ ...m, esito: { ...(m.esito as Esito), piano: dati.piano, avvisi: dati.avvisi, spesa: dati.spesa } }));
+      else setErrore(dati.errore || "Errore");
+    } catch { setErrore("Connessione non riuscita."); }
+    finally { setLavoro(null); inCorso.current = false; }
+  }
+
+  const conPiano = membri.filter((m) => m.esito);
+  const spesaFamiglia = unisciSpesa(conPiano.map((m) => (m.esito as Esito).spesa));
+  const elencoSpesa = vista === "famiglia" ? spesaFamiglia : esito?.spesa ?? [];
+  const copia = () => navigator.clipboard?.writeText(elencoSpesa.filter((v) => !v.giaDisponibile).map((v) => `${v.nome}: ${v.grammi} g`).join("\n"));
+  const occupato = lavoro !== null;
+
+  if (pronto && primoAvvio) {
+    return (
+      <main>
+        <h1>{NOME_APP}</h1>
+        {testa}
+        {erroreArchivio && <p className="avviso attenzione" role="alert">{erroreArchivio}</p>}
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          modifica(attivo.id, (m) => ({ ...m, nome: primoNome.trim() || "Persona" }));
+          setPrimoAvvio(false);
+        }}>
+          <fieldset><legend>Chi sei?</legend>
+            <label>Come ti chiami? <input value={primoNome} required maxLength={30} autoFocus onChange={(e) => setPrimoNome(e.target.value)} /></label>
+            <p className="macro">È il nome della prima persona del piano. Potrai aggiungerne altre e cambiare i nomi quando vuoi.</p>
+            <button className="invio">Continua</button>
+          </fieldset>
+        </form>
+      </main>
+    );
+  }
+
+  return (
+    <main>
+      <h1>{NOME_APP}</h1>
+      <p>Piano alimentare per te e per la tua famiglia: lo prepara l'intelligenza artificiale, lo controlla il sistema.</p>
+      {testa}
+      {erroreArchivio && <p className="avviso attenzione" role="alert">{erroreArchivio}</p>}
+
+      <fieldset><legend>Chiave IA</legend>
+        <label>La tua chiave API Anthropic
+          <input type="password" autoComplete="off" value={chiave} onChange={(e) => setChiave(e.target.value)} placeholder="sk-ant-…" />
+        </label>
+        <label className="spunta"><input type="checkbox" checked={ricorda} onChange={() => setRicorda(!ricorda)} />Ricordala su questo dispositivo</label>
+        <p className="macro">La chiave resta nel tuo browser e viene inviata solo per creare il piano. Non viene salvata sul server.
+          Puoi crearla su console.anthropic.com.</p>
+      </fieldset>
+
+      <fieldset><legend>Famiglia</legend>
+        <div className="chips" role="tablist" aria-label="Persone">
+          {membri.map((m) => (
+            <button type="button" key={m.id} role="tab" aria-selected={m.id === attivo.id} className={`chip ${m.id === attivo.id ? "on" : ""}`}
+              onClick={() => scegli(m.id)}>{m.nome}{m.esito ? " ✓" : ""}</button>
+          ))}
+        </div>
+        <form className="riga aggiungi" onSubmit={aggiungi}>
+          <label>Aggiungi una persona <input value={nuovoNome} maxLength={30} onChange={(e) => setNuovoNome(e.target.value)} placeholder="Nome" /></label>
+          <button className="sec" type="submit">Aggiungi</button>
+        </form>
+        <p className="macro">{archivio.condiviso ? "I dati sono condivisi con le persone della tua famiglia che hanno un accesso." : "I dati restano su questo dispositivo."} Ogni persona ha il proprio profilo, la propria alimentazione e il proprio piano.</p>
+      </fieldset>
+
+      <form onSubmit={(e) => { e.preventDefault(); crea(false); }}>
+        <fieldset><legend>Profilo di {attivo.nome}</legend>
+          <label>Nome <input value={attivo.nome} maxLength={30} onChange={(e) => modifica(attivo.id, (m) => ({ ...m, nome: e.target.value }))} /></label>
+          <div className="riga">
+            <label>Sesso <Scelta id="sesso" valore={d.sesso} opzioni={["uomo", "donna"]} cambia={(v) => agg("sesso", v)} /></label>
+            <label>Età <input type="number" inputMode="numeric" required min={14} value={d.eta} onChange={(e) => agg("eta", e.target.value)} /></label>
+            <label>Peso (kg) <input type="number" step="0.1" inputMode="decimal" required value={d.peso} onChange={(e) => agg("peso", e.target.value)} /></label>
+            <label>Altezza (cm) <input type="number" inputMode="numeric" required value={d.altezza} onChange={(e) => agg("altezza", e.target.value)} /></label>
+          </div>
+          <p className="macro">Il calcolo vale dai 14 anni. Per bambini e ragazzi più giovani chiedi al pediatra.</p>
+          <div className="riga">
+            <label>Attività <Scelta id="att" valore={d.attivita} opzioni={ATTIVITA} cambia={(v) => agg("attivita", v)} /></label>
+            <label>Obiettivo <Scelta id="obi" valore={d.obiettivo} opzioni={OBIETTIVI} cambia={(v) => agg("obiettivo", v)} /></label>
+          </div>
+          <label>Calorie decise da te (vuoto = calcolo automatico) <input type="number" inputMode="numeric" value={d.kcal} onChange={(e) => agg("kcal", e.target.value)} /></label>
+        </fieldset>
+        <fieldset><legend>Alimentazione</legend>
+          <label>Tipo <Scelta id="ali" valore={d.alimentazione} opzioni={ALIMENTAZIONI} cambia={(v) => agg("alimentazione", v)} /></label>
+          <p className="macro">Condizioni di salute (facoltative)</p>
+          <Spunte voci={PATOLOGIE} scelte={d.patologie} cambia={(v) => agg("patologie", v)} />
+          <label>Esigenze particolari (sport, lavoro, turni…) <input maxLength={300} value={d.esigenze} onChange={(e) => agg("esigenze", e.target.value)} /></label>
+        </fieldset>
+        <fieldset><legend>Pasti</legend>
+          <Spunte voci={TIPI_PASTO} scelte={d.pasti} cambia={(v) => agg("pasti", v)} />
+          <div className="riga">
+            <label>Giorni <input type="number" min={1} max={7} value={d.giorni} onChange={(e) => agg("giorni", e.target.value)} /></label>
+            <label>Minuti per pasto <input type="number" inputMode="numeric" value={d.minuti} onChange={(e) => agg("minuti", e.target.value)} /></label>
+            <label>Budget settimanale (€) <input type="number" inputMode="numeric" value={d.budget} onChange={(e) => agg("budget", e.target.value)} /></label>
+          </div>
+          <label>Ingredienti disponibili (separati da virgola) <input value={d.ingredienti} onChange={(e) => agg("ingredienti", e.target.value)} /></label>
+          <label>Quante volte a settimana, formato alimento:volte (es. pesce:3, legumi:4) <input value={d.frequenze} onChange={(e) => agg("frequenze", e.target.value)} /></label>
+        </fieldset>
+        <button className="invio" disabled={occupato || d.pasti.length === 0}>
+          {lavoro === attivo.id ? "Preparo il piano…" : `Crea il piano per ${attivo.nome}`}
+        </button>
+        {membri.length > 1 && (
+          <button type="button" className="invio sec" style={{ marginTop: 8 }} disabled={occupato || membri.some((m) => m.dati.pasti.length === 0)} onClick={() => crea(true)}>
+            {occupato && lavoro !== "pasto" ? "Preparo i piani…" : "Crea i piani per tutta la famiglia"}
+          </button>
+        )}
+        {membri.length > 1 && (
+          <button type="button" className="invio sec" style={{ marginTop: 8 }} onClick={rimuovi}>
+            {conferma ? `Conferma: rimuovi ${attivo.nome}` : `Rimuovi ${attivo.nome}`}
+          </button>
+        )}
+      </form>
+
+      {errore && <p className="avviso grave" role="alert">{errore}</p>}
+
+      {(esito || conPiano.length > 1) && (
+        <section>
+          <div className="schede" role="tablist">
+            <button className={vista === "piano" ? "on" : ""} disabled={!esito} onClick={() => setVista("piano")}>Piano</button>
+            <button className={vista === "spesa" ? "on" : ""} disabled={!esito} onClick={() => setVista("spesa")}>Spesa</button>
+            {conPiano.length > 1 && <button className={vista === "famiglia" ? "on" : ""} onClick={() => setVista("famiglia")}>Spesa famiglia</button>}
+          </div>
+
+          {vista !== "famiglia" && esito && (<>
+            <div className="scheda">
+              <b>{attivo.nome}: {esito.obiettivo.kcal} kcal al giorno</b> {esito.calorieAutomatiche ? "(calcolate)" : "(scelte da te)"}
+              <div className="macro">Proteine {esito.obiettivo.proteineG} g · Carboidrati {esito.obiettivo.carboidratiG} g · Grassi {esito.obiettivo.grassiG} g</div>
+            </div>
+            {esito.avvisi.map((a, i) => <div key={i} className={`avviso ${a.gravita}`}>{a.testo}</div>)}
+          </>)}
+
+          {vista === "piano" && esito?.piano.giorni.map((g, gi) => (
+            <div className="scheda" key={gi}>
+              <h3>{g.nome}</h3>
+              {g.pasti.map((p, pi) => (
+                <div className="pasto" key={pi}>
+                  <b>{p.tipo}: {p.nome}</b>
+                  <div className="macro">{p.kcal} kcal · P {p.proteine} · C {p.carboidrati} · G {p.grassi} · {p.minuti} min · {p.costoEuro} €</div>
+                  <div>{p.ingredienti.map((x) => `${x.nome} ${x.grammi} g`).join(", ")}</div>
+                  <small>{p.procedimento}</small>
+                  <div><button type="button" className="sec pic" disabled={occupato} onClick={() => cambiaPasto(gi, pi)}>
+                    {lavoro === "pasto" ? "Cerco…" : "Cambia pasto"}
+                  </button></div>
+                </div>
+              ))}
+            </div>
+          ))}
+
+          {vista === "famiglia" && (
+            <div className="scheda">
+              {conPiano.map((m) => (
+                <div className="macro" key={m.id}><b>{m.nome}</b>: {(m.esito as Esito).obiettivo.kcal} kcal al giorno, {(m.esito as Esito).avvisi.filter((a) => a.gravita !== "info").length} avvisi</div>
+              ))}
+            </div>
+          )}
+
+          {vista !== "piano" && (
+            <div className="scheda spesa">
+              {vista === "famiglia" && <p className="macro">Somma dei piani di {conPiano.map((m) => m.nome).join(", ")}.</p>}
+              <ul>{elencoSpesa.map((v) => (
+                <li key={v.nome} className={presi.includes(v.nome) ? "fatto" : ""}>
+                  <label className="spunta" style={{ border: 0, background: "none" }}>
+                    <input type="checkbox" checked={presi.includes(v.nome)}
+                      onChange={() => setPresi(presi.includes(v.nome) ? presi.filter((x) => x !== v.nome) : [...presi, v.nome])} />
+                    {v.nome}: {v.grammi} g {v.giaDisponibile && <em>(già in casa)</em>}
+                  </label>
+                </li>
+              ))}</ul>
+              <div className="riga" style={{ marginTop: 10 }}>
+                <button type="button" className="sec" onClick={copia}>Copia</button>
+                <button type="button" className="sec" onClick={() => window.print()}>Stampa</button>
+              </div>
+            </div>
+          )}
+          <p><i>Indicazioni generali, non sostituiscono il parere di medico o dietista.</i></p>
+        </section>
+      )}
+    </main>
+  );
+}

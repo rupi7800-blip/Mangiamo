@@ -1,0 +1,80 @@
+import type { Avviso } from "./bilancio";
+import type { Piano } from "./schema";
+import type { VoceSpesa } from "./spesa";
+
+/** Valori dei campi del modulo di una persona (i numeri restano testo finché non si invia). */
+export type Dati = {
+  sesso: string; eta: string; peso: string; altezza: string; attivita: string; obiettivo: string;
+  alimentazione: string; patologie: string[]; esigenze: string; kcal: string;
+  pasti: string[]; giorni: string; minuti: string; budget: string; ingredienti: string; frequenze: string;
+};
+
+export type Esito = {
+  obiettivo: { kcal: number; proteineG: number; carboidratiG: number; grassiG: number };
+  calorieAutomatiche: boolean; piano: Piano; avvisi: Avviso[]; spesa: VoceSpesa[]; nota: string;
+  richiesta: unknown; // la richiesta con cui è stato creato, serve a "Cambia pasto"
+};
+
+export type Membro = { id: string; nome: string; dati: Dati; esito: Esito | null };
+
+export const DATI_INIZIALI: Dati = {
+  sesso: "uomo", eta: "40", peso: "75", altezza: "175", attivita: "moderata", obiettivo: "mantenere",
+  alimentazione: "mediterranea", patologie: [], esigenze: "", kcal: "",
+  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "",
+};
+
+/** Identificativo UUID v4 (serve anche all'archivio online). */
+export function nuovoId(): string {
+  const c = globalThis.crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  const b = c.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+export function nuovoMembro(nome: string, dati: Dati = DATI_INIZIALI): Membro {
+  return { id: nuovoId(), nome: nome.trim() || "Persona", dati: { ...dati, patologie: [], pasti: [...dati.pasti] }, esito: null };
+}
+
+const lista = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+const num = (s: string) => (s.trim() === "" ? undefined : Number(s.replace(",", ".")));
+
+/** Trasforma i campi del modulo nel corpo della richiesta per l'API. */
+export function costruisciCorpo(d: Dati) {
+  return {
+    profilo: { sesso: d.sesso, eta: num(d.eta), pesoKg: num(d.peso), altezzaCm: num(d.altezza), attivita: d.attivita, obiettivo: d.obiettivo },
+    alimentazione: d.alimentazione, patologie: d.patologie, esigenze: d.esigenze.trim() || undefined,
+    kcalManuali: num(d.kcal), ingredienti: lista(d.ingredienti),
+    giorni: num(d.giorni) ?? 7, pastiPerGiorno: d.pasti, minutiPerPasto: num(d.minuti) ?? 30,
+    budgetSettimanaleEuro: num(d.budget),
+    frequenze: lista(d.frequenze).map((s) => {
+      const [alimento, volte] = s.split(":");
+      return { alimento: alimento.trim(), volteSettimana: Number(volte) || 1 };
+    }),
+  };
+}
+
+/** Unisce le liste della spesa di più persone. "Già in casa" solo se lo è per tutte. */
+export function unisciSpesa(liste: VoceSpesa[][]): VoceSpesa[] {
+  const m = new Map<string, VoceSpesa>();
+  for (const l of liste)
+    for (const v of l) {
+      const x = m.get(v.nome);
+      m.set(v.nome, x ? { nome: v.nome, grammi: x.grammi + v.grammi, giaDisponibile: x.giaDisponibile && v.giaDisponibile } : { ...v });
+    }
+  return [...m.values()].sort((a, b) => Number(a.giaDisponibile) - Number(b.giaDisponibile) || a.nome.localeCompare(b.nome, "it"));
+}
+
+/** Legge i dati salvati sul dispositivo, scartando ciò che non ha la forma attesa. */
+export function leggiFamiglia(testo: string | null): { membri: Membro[]; attivo: string } | null {
+  try {
+    const o = JSON.parse(testo ?? "null");
+    if (!o || !Array.isArray(o.membri) || o.membri.length === 0) return null;
+    const membri: Membro[] = o.membri
+      .filter((m: any) => m && typeof m.id === "string" && typeof m.nome === "string" && m.dati)
+      .map((m: any) => ({ id: m.id, nome: m.nome, dati: { ...DATI_INIZIALI, ...m.dati }, esito: m.esito ?? null }));
+    if (!membri.length) return null;
+    return { membri, attivo: membri.some((m) => m.id === o.attivo) ? o.attivo : membri[0].id };
+  } catch { return null; }
+}
