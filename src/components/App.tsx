@@ -8,6 +8,9 @@ import {
 } from "@/lib/famiglia";
 
 const CHIAVE = "mangiamo-chiave-ia";
+const RICORDA = "mangiamo-ricorda-chiave";
+/** Il browser può rifiutare la memoria (navigazione privata, dati bloccati). */
+const memoriaDisponibile = () => { try { localStorage.setItem("mangiamo-prova", "1"); localStorage.removeItem("mangiamo-prova"); return true; } catch { return false; } };
 const ATTIVO = "mangiamo-attivo";
 const leggi = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const scrivi = (k: string, v: string | null) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} };
@@ -28,6 +31,7 @@ function Spunte({ voci, scelte, cambia }: { voci: readonly string[]; scelte: str
 export default function App({ archivio, testa, nomeIniziale }: { archivio: Archivio; testa?: ReactNode; nomeIniziale?: string }) {
   const [chiave, setChiave] = useState("");
   const [ricorda, setRicorda] = useState(true);
+  const [memoriaOk, setMemoriaOk] = useState(true);
   const [membri, setMembri] = useState<Membro[]>(() => [nuovoMembro("Io")]);
   const [attivoId, setAttivoId] = useState("");
   const [pronto, setPronto] = useState(false);
@@ -46,7 +50,9 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const daSalvare = useRef(false);
   const ultimoSalvato = useRef("");
   useEffect(() => {
+    setMemoriaOk(memoriaDisponibile());
     const k = leggi(CHIAVE); if (k) setChiave(k);
+    if (leggi(RICORDA) === "0") setRicorda(false);
     let vivo = true;
     const carica = async () => {
       if (daSalvare.current) return; // non sovrascrivere modifiche non ancora salvate
@@ -99,6 +105,13 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const attivo = membri.find((m) => m.id === attivoId) ?? membri[0];
   const d = attivo.dati;
   const esito = attivo.esito;
+  /** Salva la chiave appena viene scritta (se l'utente vuole ricordarla), senza aspettare "Crea il piano". */
+  const cambiaChiave = (v: string) => { setChiave(v); if (ricorda) scrivi(CHIAVE, v.trim() || null); };
+  const cambiaRicorda = () => {
+    const r = !ricorda; setRicorda(r);
+    scrivi(RICORDA, r ? "1" : "0");
+    scrivi(CHIAVE, r ? chiave.trim() || null : null);
+  };
   const intestazioni = (): Record<string, string> => (chiave.trim() ? { "x-chiave-ia": chiave.trim() } : {});
 
   const modifica = (id: string, f: (m: Membro) => Membro) => setMembri((p) => p.map((m) => (m.id === id ? f(m) : m)));
@@ -134,7 +147,6 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   async function crea(tutti: boolean) {
     if (inCorso.current) return;
     if (!chiave.trim()) { setErrore("Inserisci prima la tua chiave IA."); return; }
-    scrivi(CHIAVE, ricorda ? chiave.trim() : null);
     inCorso.current = true; setErrore(""); setPresi([]);
     try {
       for (const m of tutti ? membri : [attivo]) if (!(await creaPer(m))) break;
@@ -192,9 +204,10 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
       <fieldset><legend>Chiave IA</legend>
         <label>La tua chiave API Anthropic
-          <input type="password" autoComplete="off" value={chiave} onChange={(e) => setChiave(e.target.value)} placeholder="sk-ant-…" />
+          <input type="password" autoComplete="off" value={chiave} onChange={(e) => cambiaChiave(e.target.value)} placeholder="sk-ant-…" />
         </label>
-        <label className="spunta"><input type="checkbox" checked={ricorda} onChange={() => setRicorda(!ricorda)} />Ricordala su questo dispositivo</label>
+        <label className="spunta"><input type="checkbox" checked={ricorda} onChange={cambiaRicorda} />Ricordala su questo dispositivo</label>
+        {!memoriaOk && <p className="avviso attenzione" role="alert">Questo browser non permette di ricordare la chiave (navigazione privata o dati bloccati): dovrai riscriverla ogni volta.</p>}
         <p className="macro">La chiave resta nel tuo browser e viene inviata solo per creare il piano. Non viene salvata sul server.
           Puoi crearla su console.anthropic.com.</p>
       </fieldset>

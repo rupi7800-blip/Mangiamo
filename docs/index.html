@@ -192,7 +192,9 @@ const CASA=["riso","ceci","zucchine","olio","lenticchie","pane"];
 const $=s=>document.querySelector(s), K="mangiamo-anteprima-chiave";
 const nf=n=>n.toLocaleString("it-IT"), euro=n=>n.toFixed(2).replace(".",",");
 let att=0, vista="piano"; const creato=new Set();
-try{const k=localStorage.getItem(K);if(k)$("#chiave").value=k}catch(e){}
+try{const k=localStorage.getItem(K);if(k)$("#chiave").value=k;if(localStorage.getItem(K+"-r")==="0")$("#ricorda").checked=false}catch(e){}
+const memo=()=>{try{const v=$("#chiave").value.trim();localStorage.setItem(K+"-r",$("#ricorda").checked?"1":"0");$("#ricorda").checked&&v?localStorage.setItem(K,v):localStorage.removeItem(K)}catch(e){}};
+$("#chiave").addEventListener("input",memo);$("#ricorda").addEventListener("change",memo);
 
 function chips(){
   $("#chips").innerHTML=MEMBRI.map((m,i)=>`<button type="button" class="chip" role="tab" data-i="${i}" aria-selected="${i===att}">${m.nome}${creato.has(i)?" ✓":""}</button>`).join("");
@@ -238,7 +240,6 @@ function mostra(){
   window._voci=lista;
 }
 function crea(tutti){
-  try{ $("#ricorda").checked ? localStorage.setItem(K,$("#chiave").value.trim()) : localStorage.removeItem(K) }catch(x){}
   if(!$("#chiave").value.trim()){ $("#msg").textContent="Inserisci prima la tua chiave IA."; return }
   (tutti?MEMBRI.map((_,i)=>i):[att]).forEach(i=>creato.add(i));
   vista="piano"; $("#msg").textContent="Piano di esempio pronto (nell'app vera lo crea l'IA con la tua chiave).";
