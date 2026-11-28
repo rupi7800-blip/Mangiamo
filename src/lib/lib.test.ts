@@ -81,3 +81,46 @@ describe("chiave IA", () => {
     expect(() => risolviChiave("sk con spazi", "")).toThrow(ChiaveNonValida);
   });
 });
+
+import { costruisciCorpo, DATI_INIZIALI, leggiFamiglia, nuovoMembro, unisciSpesa } from "./famiglia";
+describe("famiglia", () => {
+  it("il modulo di partenza produce una richiesta valida", () => {
+    expect(richiestaSchema.safeParse(costruisciCorpo(DATI_INIZIALI)).success).toBe(true);
+  });
+  it("interpreta virgola decimale, ingredienti e frequenze", () => {
+    const c = costruisciCorpo({ ...DATI_INIZIALI, peso: "72,5", ingredienti: "riso, ceci", frequenze: "pesce:3, legumi:4" });
+    expect(c.profilo.pesoKg).toBe(72.5);
+    expect(c.ingredienti).toEqual(["riso", "ceci"]);
+    expect(c.frequenze).toEqual([{ alimento: "pesce", volteSettimana: 3 }, { alimento: "legumi", volteSettimana: 4 }]);
+  });
+  it("unisce le spese sommando i grammi", () => {
+    const u = unisciSpesa([
+      [{ nome: "riso", grammi: 100, giaDisponibile: true }, { nome: "pesce", grammi: 200, giaDisponibile: false }],
+      [{ nome: "riso", grammi: 150, giaDisponibile: false }],
+    ]);
+    expect(u.find((x) => x.nome === "riso")).toEqual({ nome: "riso", grammi: 250, giaDisponibile: false });
+    expect(u).toHaveLength(2);
+  });
+  it("i membri nuovi non condividono le liste", () => {
+    const a = nuovoMembro("Anna"), b = nuovoMembro("Luca");
+    a.dati.patologie.push("diabete");
+    expect(b.dati.patologie).toEqual([]);
+    expect(a.id).not.toBe(b.id);
+  });
+  it("scarta dati salvati rovinati", () => {
+    expect(leggiFamiglia("non json")).toBeNull();
+    expect(leggiFamiglia('{"membri":[]}')).toBeNull();
+    const m = nuovoMembro("Anna");
+    const l = leggiFamiglia(JSON.stringify({ membri: [m], attivo: "altro" }));
+    expect(l?.attivo).toBe(m.id);
+  });
+});
+
+describe("frequenze per categoria", () => {
+  it("riconosce 'pesce' anche se l'ingrediente è 'branzino'", () => {
+    const pasto3 = { ...pasto(920, "branzino", 40, 100, 40), ingredienti: [{ nome: "branzino", grammi: 200, categoria: "pesce" }] };
+    const piano = { giorni: [{ nome: "Lun", pasti: [pasto3, pasto3, pasto3] }] };
+    const a = analizzaPiano(piano, r, { kcal: 2760, proteineG: 120, carboidratiG: 300, grassiG: 120 });
+    expect(a.some((x) => x.testo.includes("pesce"))).toBe(false);
+  });
+});

@@ -38,7 +38,7 @@ export function analizzaPiano(
   // Frequenze richieste per alimento
   for (const f of r.frequenze) {
     const chiave = f.alimento.toLowerCase();
-    const volte = g.filter((d) => d.pasti.some((p) => p.ingredienti.some((i) => i.nome.toLowerCase().includes(chiave)))).length;
+    const volte = g.filter((d) => d.pasti.some((p) => p.ingredienti.some((i) => `${i.nome} ${i.categoria ?? ""}`.toLowerCase().includes(chiave)))).length;
     const atteso = Math.round((f.volteSettimana * r.giorni) / 7);
     if (volte !== atteso)
       avvisi.push({ gravita: "info", testo: `"${f.alimento}" compare in ${volte} giorni, richiesti circa ${atteso}.` });

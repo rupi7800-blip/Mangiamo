@@ -38,7 +38,7 @@ export type Richiesta = z.infer<typeof richiestaSchema>;
 export const pastoSchema = z.object({
   tipo: z.string(),
   nome: z.string(),
-  ingredienti: z.array(z.object({ nome: z.string(), grammi: z.number() })),
+  ingredienti: z.array(z.object({ nome: z.string(), grammi: z.number(), categoria: z.string().optional() })),
   kcal: z.number(),
   proteine: z.number(),
   carboidrati: z.number(),

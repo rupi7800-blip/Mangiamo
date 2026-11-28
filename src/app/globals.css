@@ -28,3 +28,8 @@ button:disabled{opacity:.5}
 .fatto{text-decoration:line-through;color:#888}
 @media (max-width:520px){body{padding:8px}label{flex-basis:45%}label.spunta{flex-basis:auto}}
 @media print{form,.schede,button{display:none!important}body{background:#fff}}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.chip{background:#fff;color:#222;border:1px solid var(--bordo);border-radius:999px;padding:8px 16px;min-height:40px}
+.chip.on{background:var(--v);color:#fff;border-color:var(--v)}
+.aggiungi{align-items:flex-end}
+.aggiungi button{margin-bottom:6px}
