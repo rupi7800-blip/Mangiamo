@@ -75,7 +75,9 @@ describe("API piano", () => {
     crea.mockResolvedValue({ ...ok("{"), stop_reason: "max_tokens" });
     const res = await chiama({ ...base, patologie: [] });
     expect(res.status).toBe(502);
-    expect((await res.json()).errore).toContain("troppo lungo");
+    const dati = await res.json();
+    expect(dati.errore).toContain("troppo lungo");
+    expect(dati.consumo).toEqual({ input: 1000, output: 200 }); // i token spesi si vedono anche se il piano fallisce
   });
 
   it("la chiave non compare mai nelle risposte di errore", async () => {

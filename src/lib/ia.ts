@@ -24,7 +24,7 @@ export function risolviChiave(daUtente: string | null | undefined, daServer = pr
 }
 
 const ISTRUZIONI = `Sei un assistente per la pianificazione dei pasti, cucina italiana, rispondi in italiano.
-Non sostituisci medico o dietista. Rispondi SOLO con JSON valido, senza testo attorno, in questa forma:
+Non sostituisci medico o dietista. Rispondi SOLO con JSON valido e compatto (una sola riga, senza indentazione né spazi inutili), senza testo attorno, in questa forma:
 {"giorni":[{"nome":"Lunedì","pasti":[{"tipo":"pranzo","nome":"...","ingredienti":[{"nome":"branzino","grammi":100,"categoria":"pesce"}],
 "kcal":0,"proteine":0,"carboidrati":0,"grassi":0,"minuti":0,"costoEuro":0,"procedimento":"..."}]}]}
 "categoria" è il gruppo alimentare generico in minuscolo (pesce, carne, legumi, uova, latticini, cereali, verdura, frutta, frutta secca, olio...). Proteine, carboidrati e grassi sono in grammi per pasto. I numeri devono tornare: kcal = 4*proteine + 4*carboidrati + 9*grassi.`;
