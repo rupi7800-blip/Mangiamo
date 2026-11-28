@@ -1,4 +1,5 @@
 "use client";
+import { NOME_APP } from "@/lib/config";
 import { useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
@@ -115,7 +116,7 @@ export default function Cloud({ children }: { children: (archivio: Archivio, tes
   useEffect(() => { if (sessione) caricaFamiglie(); else { setFamiglie(null); setScelta(null); } }, [sessione]);
 
   const Guscio = ({ children: c }: { children: React.ReactNode }) => (
-    <main><h1>Mangiamo</h1><p>Piano alimentare per te e per la tua famiglia.</p>{c}</main>
+    <main><h1>{NOME_APP}</h1><p>Piano alimentare per te e per la tua famiglia.</p>{c}</main>
   );
   if (sessione === undefined) return <Guscio><p>Un attimo…</p></Guscio>;
   if (!sessione) return <Guscio><Accesso /></Guscio>;

@@ -1,4 +1,5 @@
 "use client";
+import { NOME_APP } from "@/lib/config";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ALIMENTAZIONI, ATTIVITA, OBIETTIVI, PATOLOGIE, TIPI_PASTO } from "@/lib/schema";
 import type { Archivio } from "@/lib/archivio";
@@ -160,7 +161,7 @@ export default function App({ archivio, testa }: { archivio: Archivio; testa?: R
 
   return (
     <main>
-      <h1>Mangiamo</h1>
+      <h1>{NOME_APP}</h1>
       <p>Piano alimentare per te e per la tua famiglia: lo prepara l'intelligenza artificiale, lo controlla il sistema.</p>
       {testa}
       {erroreArchivio && <p className="avviso attenzione" role="alert">{erroreArchivio}</p>}
