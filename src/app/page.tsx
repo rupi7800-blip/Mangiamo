@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ALIMENTAZIONI, ATTIVITA, OBIETTIVI, PATOLOGIE, TIPI_PASTO } from "@/lib/schema";
 import type { Avviso } from "@/lib/bilancio";
 import type { VoceSpesa } from "@/lib/spesa";
@@ -25,7 +25,15 @@ function Spunte({ voci, scelte, cambia }: { voci: readonly string[]; scelte: str
   ))}</div>;
 }
 
+const CHIAVE = "mangiamo-chiave-ia";
+const leggi = () => { try { return localStorage.getItem(CHIAVE) ?? ""; } catch { return ""; } };
+const scrivi = (v: string) => { try { v ? localStorage.setItem(CHIAVE, v) : localStorage.removeItem(CHIAVE); } catch {} };
+
 export default function Pagina() {
+  const [chiave, setChiave] = useState("");
+  const [ricorda, setRicorda] = useState(true);
+  useEffect(() => { const k = leggi(); if (k) setChiave(k); }, []);
+  const intestazioni = (): Record<string, string> => (chiave.trim() ? { "x-chiave-ia": chiave.trim() } : {});
   const [patologie, setPatologie] = useState<string[]>([]);
   const [pasti, setPasti] = useState<string[]>(["colazione", "pranzo", "cena"]);
   const [caricamento, setCaricamento] = useState(false);
@@ -54,9 +62,11 @@ export default function Pagina() {
       giorni: n("giorni") ?? 7, pastiPerGiorno: pasti, minutiPerPasto: n("minuti") ?? 30,
       budgetSettimanaleEuro: n("budget"), frequenze,
     };
+    if (!chiave.trim()) { setErrore("Inserisci prima la tua chiave IA."); return; }
+    scrivi(ricorda ? chiave.trim() : "");
     setCaricamento(true); setErrore(""); setEsito(null); setPresi([]);
     try {
-      const res = await fetch("/api/piano", { method: "POST", body: JSON.stringify(corpo) });
+      const res = await fetch("/api/piano", { method: "POST", headers: intestazioni(), body: JSON.stringify(corpo) });
       const dati = await res.json();
       if (res.ok) { setRichiesta(corpo); setEsito(dati); setVista("piano"); }
       else setErrore(dati.errore || "Errore");
@@ -69,7 +79,7 @@ export default function Pagina() {
     setInSostituzione(`${giorno}-${pasto}`); setErrore("");
     try {
       const res = await fetch("/api/sostituisci", {
-        method: "POST", body: JSON.stringify({ richiesta, piano: esito.piano, giorno, pasto }),
+        method: "POST", headers: intestazioni(), body: JSON.stringify({ richiesta, piano: esito.piano, giorno, pasto }),
       });
       const dati = await res.json();
       if (res.ok) setEsito({ ...esito, piano: dati.piano, avvisi: dati.avvisi, spesa: dati.spesa });
@@ -86,6 +96,14 @@ export default function Pagina() {
       <h1>Mangiamo</h1>
       <p>Piano alimentare personalizzato: lo prepara l'intelligenza artificiale, lo controlla il sistema.</p>
       <form onSubmit={invia}>
+        <fieldset><legend>Chiave IA</legend>
+          <label>La tua chiave API Anthropic
+            <input type="password" autoComplete="off" value={chiave} onChange={(e) => setChiave(e.target.value)} placeholder="sk-ant-…" />
+          </label>
+          <label className="spunta"><input type="checkbox" checked={ricorda} onChange={() => setRicorda(!ricorda)} />Ricordala su questo dispositivo</label>
+          <p className="macro">La chiave resta nel tuo browser e viene inviata solo per creare il piano. Non viene salvata sul server.
+            Puoi crearla su console.anthropic.com.</p>
+        </fieldset>
         <fieldset><legend>Profilo</legend>
           <div className="riga">
             <label>Sesso <Scelta nome="sesso" opzioni={["uomo", "donna"]} /></label>

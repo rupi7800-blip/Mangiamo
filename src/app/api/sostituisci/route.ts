@@ -3,7 +3,8 @@ import { z } from "zod";
 import { pianoSchema, richiestaSchema } from "@/lib/schema";
 import { analizzaPiano } from "@/lib/bilancio";
 import { obiettivoDa } from "@/lib/calcolo";
-import { ChiaveMancante, sostituisciPasto } from "@/lib/ia";
+import { ChiaveMancante, ChiaveNonValida, sostituisciPasto } from "@/lib/ia";
+import Anthropic from "@anthropic-ai/sdk";
 import { listaSpesa, sostituisciPastoNelPiano } from "@/lib/spesa";
 
 const corpoSchema = z.object({
@@ -18,9 +19,10 @@ export async function POST(req: Request) {
   const vecchio = piano.giorni[giorno]?.pasti[pasto];
   if (!vecchio) return NextResponse.json({ errore: "Pasto inesistente" }, { status: 400 });
   const { obiettivo, limite } = obiettivoDa(r);
+  const chiave = req.headers.get("x-chiave-ia");
 
   try {
-    const nuovo = await sostituisciPasto(r, obiettivo, vecchio, piano.giorni[giorno].nome);
+    const nuovo = await sostituisciPasto(r, obiettivo, vecchio, piano.giorni[giorno].nome, chiave ?? "");
     const aggiornato = sostituisciPastoNelPiano(piano, giorno, pasto, nuovo);
     return NextResponse.json({
       piano: aggiornato, avvisi: analizzaPiano(aggiornato, r, obiettivo, limite),
@@ -28,7 +30,9 @@ export async function POST(req: Request) {
     });
   } catch (e) {
     if (e instanceof ChiaveMancante)
-      return NextResponse.json({ errore: "Servizio IA non configurato (manca ANTHROPIC_API_KEY)." }, { status: 503 });
+      return NextResponse.json({ errore: "Inserisci la tua chiave IA nelle impostazioni dell'app." }, { status: 401 });
+    if (e instanceof ChiaveNonValida || e instanceof Anthropic.AuthenticationError)
+      return NextResponse.json({ errore: "Chiave IA non valida. Controllala e riprova." }, { status: 401 });
     return NextResponse.json({ errore: "Errore nella sostituzione del pasto." }, { status: 502 });
   }
 }

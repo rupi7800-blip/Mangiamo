@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { richiestaSchema } from "@/lib/schema";
 import { analizzaPiano } from "@/lib/bilancio";
 import { obiettivoDa } from "@/lib/calcolo";
-import { ChiaveMancante, generaPiano } from "@/lib/ia";
+import { ChiaveMancante, ChiaveNonValida, generaPiano } from "@/lib/ia";
+import Anthropic from "@anthropic-ai/sdk";
 import { listaSpesa } from "@/lib/spesa";
 
 const MAX_TENTATIVI = 3;
@@ -14,13 +15,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ errore: "Dati non validi", dettagli: parsed.error.flatten() }, { status: 400 });
   const r = parsed.data;
   const { obiettivo, limite } = obiettivoDa(r);
+  const chiave = req.headers.get("x-chiave-ia");
 
   try {
-    let piano = await generaPiano(r, obiettivo);
+    let piano = await generaPiano(r, obiettivo, [], chiave ?? "");
     let avvisi = analizzaPiano(piano, r, obiettivo, limite);
     // Se ci sono squilibri, l'IA corregge il piano (massimo 3 tentativi in tutto).
     for (let t = 1; t < MAX_TENTATIVI && avvisi.some((a) => a.gravita !== "info"); t++) {
-      piano = await generaPiano(r, obiettivo, avvisi);
+      piano = await generaPiano(r, obiettivo, avvisi, chiave ?? "");
       avvisi = analizzaPiano(piano, r, obiettivo, limite);
     }
     return NextResponse.json({
@@ -29,7 +31,9 @@ export async function POST(req: Request) {
     });
   } catch (e) {
     if (e instanceof ChiaveMancante)
-      return NextResponse.json({ errore: "Servizio IA non configurato (manca ANTHROPIC_API_KEY)." }, { status: 503 });
+      return NextResponse.json({ errore: "Inserisci la tua chiave IA nelle impostazioni dell'app." }, { status: 401 });
+    if (e instanceof ChiaveNonValida || e instanceof Anthropic.AuthenticationError)
+      return NextResponse.json({ errore: "Chiave IA non valida. Controllala e riprova." }, { status: 401 });
     return NextResponse.json({ errore: "Errore nella generazione del piano." }, { status: 502 });
   }
 }

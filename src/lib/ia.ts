@@ -5,6 +5,15 @@ import { REGOLE_ALIMENTAZIONE, REGOLE_PATOLOGIE } from "./profili";
 import type { Avviso } from "./bilancio";
 
 export class ChiaveMancante extends Error {}
+export class ChiaveNonValida extends Error {}
+
+/** La chiave dell'utente (intestazione) prevale su quella del server. Non viene mai registrata nei log. */
+export function risolviChiave(daUtente: string | null | undefined, daServer = process.env.ANTHROPIC_API_KEY): string {
+  const k = (daUtente ?? "").trim() || (daServer ?? "").trim();
+  if (!k) throw new ChiaveMancante("Chiave IA mancante");
+  if (k.length > 300 || /\s/.test(k)) throw new ChiaveNonValida("Formato della chiave non valido");
+  return k;
+}
 
 const ISTRUZIONI = `Sei un assistente per la pianificazione dei pasti, cucina italiana, rispondi in italiano.
 Non sostituisci medico o dietista. Rispondi SOLO con JSON valido, senza testo attorno, in questa forma:
@@ -39,9 +48,7 @@ export function estraiPiano(testo: string): Piano {
 
 type Pasto = Piano["giorni"][0]["pasti"][0];
 
-async function chiediJson(utente: string): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new ChiaveMancante("ANTHROPIC_API_KEY non impostata");
+async function chiediJson(utente: string, apiKey: string): Promise<string> {
   const client = new Anthropic({ apiKey });
   const risposta = await client.messages.create({
     model: process.env.MANGIAMO_MODEL || "claude-sonnet-5-5",
@@ -52,8 +59,8 @@ async function chiediJson(utente: string): Promise<string> {
   return risposta.content.map((b) => (b.type === "text" ? b.text : "")).join("");
 }
 
-export async function generaPiano(r: Richiesta, obiettivo: Macro, avvisiPrecedenti: Avviso[] = []): Promise<Piano> {
-  return estraiPiano(await chiediJson(costruisciRichiesta(r, obiettivo, avvisiPrecedenti)));
+export async function generaPiano(r: Richiesta, obiettivo: Macro, avvisiPrecedenti: Avviso[] = [], apiKey = ""): Promise<Piano> {
+  return estraiPiano(await chiediJson(costruisciRichiesta(r, obiettivo, avvisiPrecedenti), risolviChiave(apiKey)));
 }
 
 export function estraiPasto(testo: string): Pasto {
@@ -63,11 +70,11 @@ export function estraiPasto(testo: string): Pasto {
 }
 
 /** Chiede un solo pasto alternativo, con calorie e macro simili. */
-export async function sostituisciPasto(r: Richiesta, obiettivo: Macro, vecchio: Pasto, giorno: string): Promise<Pasto> {
+export async function sostituisciPasto(r: Richiesta, obiettivo: Macro, vecchio: Pasto, giorno: string, apiKey = ""): Promise<Pasto> {
   const utente = costruisciRichiesta(r, obiettivo) +
     `\n\nSostituisci SOLO il pasto "${vecchio.nome}" (${vecchio.tipo}, ${giorno}): ${vecchio.kcal} kcal, ` +
     `P ${vecchio.proteine} g, C ${vecchio.carboidrati} g, G ${vecchio.grassi} g. ` +
     `Proponi un piatto diverso, con valori simili e gli stessi vincoli. ` +
     `Rispondi con UN SOLO oggetto JSON di pasto (non il piano intero), con "tipo": "${vecchio.tipo}".`;
-  return estraiPasto(await chiediJson(utente));
+  return estraiPasto(await chiediJson(utente, risolviChiave(apiKey)));
 }

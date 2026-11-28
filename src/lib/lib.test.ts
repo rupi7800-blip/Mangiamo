@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { calcolaMacro, fabbisognoKcal, metabolismoBasale } from "./nutrition";
 import { analizzaPiano } from "./bilancio";
 import { limiteProteineG, ripartizioneFinale } from "./profili";
-import { estraiPiano } from "./ia";
+import { estraiPiano, risolviChiave, ChiaveMancante, ChiaveNonValida } from "./ia";
 import { richiestaSchema } from "./schema";
 
 const profilo = { sesso: "uomo", eta: 40, pesoKg: 80, altezzaCm: 180, attivita: "moderata", obiettivo: "mantenere" } as const;
@@ -70,5 +70,14 @@ describe("spesa", () => {
     expect(p.giorni[0].pasti[1].nome).toBe("zuppa");
     expect(piano.giorni[0].pasti[1].nome).toBe("pesce");
     expect(() => sostituisciPastoNelPiano(piano, 5, 0, nuovo)).toThrow();
+  });
+});
+
+describe("chiave IA", () => {
+  it("quella dell'utente prevale su quella del server", () => expect(risolviChiave(" sk-utente ", "sk-server")).toBe("sk-utente"));
+  it("usa quella del server se l'utente non la dà", () => expect(risolviChiave("", "sk-server")).toBe("sk-server"));
+  it("errore se manca o è malformata", () => {
+    expect(() => risolviChiave("", "")).toThrow(ChiaveMancante);
+    expect(() => risolviChiave("sk con spazi", "")).toThrow(ChiaveNonValida);
   });
 });
