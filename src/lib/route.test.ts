@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const crea = vi.hoisted(() => vi.fn());
-vi.mock("@anthropic-ai/sdk", () => ({ default: class { messages = { create: crea }; } }));
+vi.mock("@anthropic-ai/sdk", () => ({
+  default: class { static AuthenticationError = class extends Error {}; messages = { create: crea }; },
+}));
 
 import { POST } from "@/app/api/piano/route";
 import { POST as ESTRAI } from "@/app/api/estrai/route";
+import { POST as SOSTITUISCI } from "@/app/api/sostituisci/route";
 
 const pasto = (tipo: string) => ({ tipo, nome: "Piatto", ingredienti: [{ nome: "riso", grammi: 80 }], kcal: 920, proteine: 40, carboidrati: 100, grassi: 40, minuti: 20, costoEuro: 3, procedimento: "Cuoci." });
 const piano = { giorni: [{ nome: "Lunedì", pasti: [pasto("colazione"), pasto("pranzo"), pasto("cena")] }] };
@@ -50,6 +53,48 @@ describe("API piano", () => {
     expect(dati.modelli.revisione).toBeUndefined();
   });
 
+  it("al massimo 3 chiamate di piano, anche se gli squilibri restano", async () => {
+    await chiama({ ...base, kcalManuali: 5000, patologie: [] }); // il piano mock è lontano dall'obiettivo
+    expect(crea.mock.calls).toHaveLength(3);
+    expect(modelliUsati().every((m) => m === "claude-sonnet-5-5")).toBe(true);
+  });
+
+  it("se una correzione viene troncata, si tiene il piano precedente e si contano i token", async () => {
+    let n = 0;
+    crea.mockImplementation(async () => (++n === 1 ? ok(JSON.stringify(piano)) : { ...ok("{"), stop_reason: "max_tokens" }));
+    const res = await chiama({ ...base, kcalManuali: 5000, patologie: [] });
+    const dati = await res.json();
+    expect(res.status).toBe(200);
+    expect(dati.piano.giorni).toHaveLength(1);
+    expect(dati.avvisi.some((a: { testo: string }) => a.testo.includes("Non è stato possibile correggere"))).toBe(true);
+    expect(dati.consumo).toEqual({ input: 2000, output: 400 });
+    expect(crea).toHaveBeenCalledTimes(2);
+  });
+
+  it("la prima risposta troncata dà un errore chiaro", async () => {
+    crea.mockResolvedValue({ ...ok("{"), stop_reason: "max_tokens" });
+    const res = await chiama({ ...base, patologie: [] });
+    expect(res.status).toBe(502);
+    expect((await res.json()).errore).toContain("troppo lungo");
+  });
+
+  it("la chiave non compare mai nelle risposte di errore", async () => {
+    crea.mockRejectedValue(new Error("401 invalid x-api-key sk-ant-SEGRETA"));
+    const res = await chiama({ ...base, patologie: [] }, "sk-ant-SEGRETA");
+    expect(res.status).toBe(502);
+    expect(await res.text()).not.toContain("SEGRETA");
+  });
+
+  it("rifiuta richieste fuori misura", async () => {
+    for (const corpo of [
+      { ...base, pastiPerGiorno: ["pranzo", "pranzo"] },
+      { ...base, pastiPerGiorno: ["colazione", "spuntino", "pranzo", "merenda", "cena", "cena"] },
+      { ...base, ingredienti: ["a".repeat(81)] },
+      { ...base, frequenze: Array(31).fill({ alimento: "pesce", volteSettimana: 1 }) },
+    ]) expect((await chiama(corpo)).status).toBe(400);
+    expect(crea).not.toHaveBeenCalled();
+  });
+
   it("senza chiave risponde 401 e non chiama l'IA", async () => {
     delete process.env.ANTHROPIC_API_KEY;
     const res = await chiama({ ...base, patologie: [] }, "");
@@ -72,5 +117,32 @@ describe("API estrai", () => {
     const dati = await res.json();
     expect(dati.ingredienti).toEqual(["uova 2 pz"]);
     expect(modelliUsati()).toEqual(["claude-haiku-5-5"]);
+  });
+});
+
+describe("API sostituisci", () => {
+  const corpo = (extra = {}) => ({
+    richiesta: { profilo, alimentazione: "mediterranea", giorni: 1 }, piano, giorno: 0, pasto: 1, ...extra,
+  });
+  const chiamaS = (c: object, chiave = "sk-x") => SOSTITUISCI(new Request("http://x", { method: "POST", headers: { "x-chiave-ia": chiave }, body: JSON.stringify(c) }));
+
+  it("cambia un pasto con Sonnet e riporta i token", async () => {
+    crea.mockResolvedValue(ok(JSON.stringify({ ...pasto("pranzo"), nome: "Altro piatto" })));
+    const res = await chiamaS(corpo());
+    const dati = await res.json();
+    expect(res.status).toBe(200);
+    expect(dati.piano.giorni[0].pasti[1].nome).toBe("Altro piatto");
+    expect(dati.piano.giorni[0].pasti[0].nome).toBe("Piatto");
+    expect(dati.consumo).toEqual({ input: 1000, output: 200 });
+    expect(modelliUsati()).toEqual(["claude-sonnet-5-5"]);
+  });
+  it("rifiuta un pasto inesistente senza chiamare l'IA", async () => {
+    expect((await chiamaS(corpo({ pasto: 9 }))).status).toBe(400);
+    expect(crea).not.toHaveBeenCalled();
+  });
+  it("rifiuta un piano fuori misura", async () => {
+    const enorme = { giorni: [{ nome: "Lun", pasti: [{ ...pasto("pranzo"), procedimento: "x".repeat(2001) }] }] };
+    expect((await chiamaS(corpo({ piano: enorme, pasto: 0 }))).status).toBe(400);
+    expect(crea).not.toHaveBeenCalled();
   });
 });

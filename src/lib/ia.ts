@@ -8,7 +8,12 @@ import type { Avviso } from "./bilancio";
 
 export class ChiaveMancante extends Error {}
 export class ChiaveNonValida extends Error {}
-export class RispostaTroncata extends Error {}
+/** Risposta inutilizzabile, ma i token sono stati spesi: si conservano per mostrarli. */
+export class ErroreRisposta extends Error {
+  constructor(messaggio: string, public uso: Consumo = { input: 0, output: 0 }) { super(messaggio); }
+}
+export class RispostaTroncata extends ErroreRisposta {}
+export class RispostaNonValida extends ErroreRisposta {}
 
 /** La chiave dell'utente (intestazione) prevale su quella del server. Non viene mai registrata nei log. */
 export function risolviChiave(daUtente: string | null | undefined, daServer = process.env.ANTHROPIC_API_KEY): string {
@@ -62,11 +67,9 @@ export async function chiedi(o: {
     system: o.sistema,
     messages: [{ role: "user", content: o.utente }],
   });
-  if (risposta.stop_reason === "max_tokens") throw new RispostaTroncata("Risposta dell'IA troncata");
-  return {
-    testo: risposta.content.map((b) => (b.type === "text" ? b.text : "")).join(""),
-    uso: { input: risposta.usage?.input_tokens ?? 0, output: risposta.usage?.output_tokens ?? 0 },
-  };
+  const uso = { input: risposta.usage?.input_tokens ?? 0, output: risposta.usage?.output_tokens ?? 0 };
+  if (risposta.stop_reason === "max_tokens") throw new RispostaTroncata("Risposta dell'IA troncata", uso);
+  return { testo: risposta.content.map((b) => (b.type === "text" ? b.text : "")).join(""), uso };
 }
 
 function estraiOggetto(testo: string): unknown {
@@ -83,7 +86,8 @@ export async function generaPiano(
     utente: costruisciRichiesta(r, obiettivo, avvisiPrecedenti),
     maxTokens: maxTokenPiano(r.giorni, r.pastiPerGiorno.length),
   });
-  return { piano: estraiPiano(testo), uso };
+  try { return { piano: estraiPiano(testo), uso }; }
+  catch { throw new RispostaNonValida("Piano dell'IA non valido", uso); }
 }
 
 export function estraiPasto(testo: string): Pasto {
@@ -100,7 +104,8 @@ export async function sostituisciPasto(
     `Proponi un piatto diverso, con valori simili e gli stessi vincoli. ` +
     `Rispondi con UN SOLO oggetto JSON di pasto (non il piano intero), con "tipo": "${vecchio.tipo}".`;
   const { testo, uso } = await chiedi({ compito: "piano", sistema: ISTRUZIONI, utente, maxTokens: MAX_TOKEN.pasto, apiKey: risolviChiave(apiKey) });
-  return { pasto: estraiPasto(testo), uso };
+  try { return { pasto: estraiPasto(testo), uso }; }
+  catch { throw new RispostaNonValida("Pasto dell'IA non valido", uso); }
 }
 
 // ---------- Estrazione: testo libero -> alimenti (modello economico) ----------
@@ -126,12 +131,13 @@ export async function estraiAlimenti(testo: string, apiKey = ""): Promise<{ alim
     compito: "estrazione", sistema: ISTRUZIONI_ESTRAZIONE, maxTokens: MAX_TOKEN.estrazione,
     utente: testo.slice(0, MAX_TESTO_ESTRAZIONE), apiKey: risolviChiave(apiKey),
   });
-  return { alimenti: alimentiSchema.parse(estraiOggetto(risposta)).alimenti, uso };
+  try { return { alimenti: alimentiSchema.parse(estraiOggetto(risposta)).alimenti, uso }; }
+  catch { throw new RispostaNonValida("Elenco alimenti non valido", uso); }
 }
 
-/** Testo breve per ogni alimento, usato nel campo "ingredienti" ("uova 2 pz", "yogurt greco 150 g"). */
+/** Testo breve per ogni alimento ("uova 2 pz", "latte 1.5 l"). Decimali con il punto: la virgola separa le voci nel campo. */
 export function descriviAlimenti(alimenti: Alimento[]): string[] {
-  return alimenti.map((a) => [a.nome.trim(), a.quantita != null ? String(a.quantita).replace(".", ",") : "", a.quantita != null ? a.unita ?? "" : ""]
+  return alimenti.map((a) => [a.nome.trim(), a.quantita != null ? String(a.quantita) : "", a.quantita != null ? a.unita ?? "" : ""]
     .filter(Boolean).join(" ")).filter(Boolean);
 }
 
@@ -141,7 +147,9 @@ const ISTRUZIONI_REVISIONE = `Sei un revisore di piani alimentari. Controlla SOL
 (alimenti vietati o sconsigliati, sale, glutine, lattosio, proteine, ecc.). Non commentare gusto o varietà.
 Rispondi SOLO con JSON valido: {"problemi":["..."]} con al massimo 5 frasi brevi in italiano; lista vuota se è tutto in regola.`;
 
-const revisioneSchema = z.object({ problemi: z.array(z.string().max(300)).max(5) });
+const revisioneSchema = z.object({
+  problemi: z.array(z.string()).transform((a) => a.slice(0, 5).map((t) => t.slice(0, 300))),
+});
 
 /** Versione compatta del piano per la revisione: nomi e ingredienti, senza procedimenti (meno token in ingresso). */
 export function riassuntoPiano(piano: Piano): string {
@@ -155,5 +163,6 @@ export async function revisionePiano(r: Richiesta, piano: Piano, apiKey = ""): P
     compito: "revisione", sistema: ISTRUZIONI_REVISIONE, maxTokens: MAX_TOKEN.revisione, apiKey: risolviChiave(apiKey),
     utente: `Regole:\n${regole}\n\nPiano:\n${riassuntoPiano(piano)}`,
   });
-  return { problemi: revisioneSchema.parse(estraiOggetto(testo)).problemi, uso };
+  try { return { problemi: revisioneSchema.parse(estraiOggetto(testo)).problemi, uso }; }
+  catch { throw new RispostaNonValida("Revisione non valida", uso); }
 }

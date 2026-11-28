@@ -3,7 +3,7 @@ import { z } from "zod";
 import { pianoSchema, richiestaSchema } from "@/lib/schema";
 import { analizzaPiano } from "@/lib/bilancio";
 import { obiettivoDa } from "@/lib/calcolo";
-import { ChiaveMancante, ChiaveNonValida, RispostaTroncata, sostituisciPasto } from "@/lib/ia";
+import { ChiaveMancante, ChiaveNonValida, ErroreRisposta, RispostaTroncata, sostituisciPasto } from "@/lib/ia";
 import Anthropic from "@anthropic-ai/sdk";
 import { listaSpesa, sostituisciPastoNelPiano } from "@/lib/spesa";
 
@@ -35,6 +35,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ errore: "Chiave IA non valida. Controllala e riprova." }, { status: 401 });
     if (e instanceof RispostaTroncata)
       return NextResponse.json({ errore: "La risposta è stata tagliata: riprova." }, { status: 502 });
+    if (e instanceof ErroreRisposta)
+      return NextResponse.json({ errore: "La risposta dell'IA non era utilizzabile: riprova." }, { status: 502 });
     return NextResponse.json({ errore: "Errore nella sostituzione del pasto." }, { status: 502 });
   }
 }
