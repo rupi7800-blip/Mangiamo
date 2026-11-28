@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mangiamo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: colonna unica, moduli a schede, piano con tab Piano / Lista della spesa. Un solo accento (verde basilico). */
+:root{
+  --bg:#f2f5f1; --sf:#ffffff; --fg:#1c2a22; --mu:#5b6b61; --line:#d8e0d9;
+  --ac:#2b7a4b; --ac-fg:#ffffff; --ac-soft:#e1efe5;
+  --info:#e4edfa; --warn:#fcf0c8; --bad:#f8dcdc;
+  --f-d:"Space Grotesk",system-ui,sans-serif; --f-b:"Inter",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121a15; --sf:#1a251e; --fg:#e6eee8; --mu:#9fb0a5; --line:#2c3b31;
+  --ac:#5cc184; --ac-fg:#0d1a12; --ac-soft:#213a2b; --info:#1f2d44; --warn:#3d3516; --bad:#452123; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121a15; --sf:#1a251e; --fg:#e6eee8; --mu:#9fb0a5; --line:#2c3b31;
+  --ac:#5cc184; --ac-fg:#0d1a12; --ac-soft:#213a2b; --info:#1f2d44; --warn:#3d3516; --bad:#452123; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.45 var(--f-b);margin:0;
+  padding-block:16px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:760px;margin:0 auto}
+h1{font:700 2rem/1.1 var(--f-d);margin:4px 0 6px}
+h2,h3{font-family:var(--f-d);margin:0 0 8px;text-wrap:balance}
+p{margin:0 0 10px}
+.mu{color:var(--mu);font-size:13px}
+.ante{background:var(--ac-soft);border-radius:10px;padding:10px 12px;font-size:13px;margin:8px 0 14px}
+fieldset{border:1px solid var(--line);border-radius:12px;background:var(--sf);margin:12px 0;padding:12px 14px 14px;min-width:0}
+legend{font:600 14px var(--f-d);padding:0 6px;letter-spacing:.02em}
+.riga{display:flex;gap:10px;flex-wrap:wrap}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu);margin:6px 0;flex:1 1 150px;min-width:0}
+input,select{font:16px var(--f-b);color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+label.sp{flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;color:var(--fg);background:var(--bg);cursor:pointer}
+label.sp input{width:auto;padding:0;accent-color:var(--ac)}
+button{font:600 15px var(--f-b);background:var(--ac);color:var(--ac-fg);border:0;border-radius:10px;padding:12px 18px;min-height:44px;cursor:pointer}
+button.sec{background:var(--ac-soft);color:var(--fg)}
+button.pic{min-height:34px;padding:6px 12px;font-size:13px}
+button.grande{width:100%;font-size:16px}
+.tab{display:flex;gap:8px;margin:14px 0}
+.tab button{flex:1;background:var(--sf);color:var(--fg);border:1px solid var(--line)}
+.tab button[aria-selected="true"]{background:var(--ac);color:var(--ac-fg);border-color:var(--ac)}
+.scheda{background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+.obi{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.obi div{background:var(--bg);border-radius:8px;padding:8px;font-size:12px;color:var(--mu)}
+.obi b{display:block;font:700 17px var(--f-d);color:var(--fg);font-variant-numeric:tabular-nums}
+.av{padding:10px 12px;border-radius:8px;margin:6px 0;font-size:14px}
+.av.info{background:var(--info)}.av.att{background:var(--warn)}.av.gr{background:var(--bad)}
+.pasto{padding:10px 0;border-top:1px solid var(--line)}
+.pasto:first-of-type{border-top:0}
+.pasto .m{font-size:12.5px;color:var(--mu);font-variant-numeric:tabular-nums}
+.pasto .tipo{font:600 11px var(--f-d);letter-spacing:.08em;text-transform:uppercase;color:var(--ac)}
+.spesa ul{list-style:none;margin:0;padding:0}
+.spesa li{border-bottom:1px solid var(--line);padding:4px 0}
+.spesa li label{flex-direction:row;align-items:center;gap:10px;color:var(--fg);font-size:15px;margin:4px 0;cursor:pointer}
+.spesa li label input{width:auto;accent-color:var(--ac)}
+.spesa li.fatto span{text-decoration:line-through;color:var(--mu)}
+.spesa em{color:var(--mu);font-size:12px}
+.nota{font-style:italic;color:var(--mu);font-size:13px}
+.ok{color:var(--ac);font-size:13px;min-height:1.2em}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+.chip{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:8px 16px;min-height:40px}
+.chip[aria-selected="true"]{background:var(--ac);color:var(--ac-fg);border-color:var(--ac)}
+@media (max-width:520px){.obi{grid-template-columns:repeat(2,1fr)}label{flex-basis:45%}label.sp{flex-basis:auto}}
+@media (prefers-reduced-motion:no-preference){.scheda{animation:su .25s ease-out}@keyframes su{from{opacity:.4;transform:translateY(4px)}}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+
+</head>
+<body>
+<main>
+  <h1>Mangiamo</h1>
+  <p>Piano alimentare per te e per la tua famiglia: lo prepara l'intelligenza artificiale, lo controlla il sistema.</p>
+  <div class="ante"><b>Anteprima.</b> Questa pagina mostra l'aspetto e il percorso dell'app con dati di esempio per una famiglia di due persone. Non chiama l'intelligenza artificiale e la chiave che scrivi non lascia questo dispositivo.</div>
+
+  <fieldset><legend>Chiave IA</legend>
+    <label for="chiave">La tua chiave API Anthropic
+      <input id="chiave" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
+    <label class="sp" for="ricorda"><input id="ricorda" type="checkbox" checked>Ricordala su questo dispositivo</label>
+    <p class="mu" style="margin-top:8px">La chiave resta nel tuo browser e viene inviata solo per creare il piano. Non viene salvata sul server. Puoi crearla su console.anthropic.com.</p>
+  </fieldset>
+
+  <fieldset><legend>Famiglia</legend>
+    <div class="chips" id="chips" role="tablist" aria-label="Persone"></div>
+    <div class="riga" style="align-items:flex-end">
+      <label for="nuovo">Aggiungi una persona<input id="nuovo" placeholder="Nome"></label>
+      <button type="button" class="sec" id="agg" style="margin-bottom:6px">Aggiungi</button>
+    </div>
+    <p class="mu">I dati restano su questo dispositivo. Ogni persona ha il proprio profilo, la propria alimentazione e il proprio piano.</p>
+  </fieldset>
+
+  <form id="f">
+    <fieldset><legend id="lp">Profilo</legend>
+      <div class="riga">
+        <label for="sesso">Sesso<select id="sesso"><option>uomo</option><option>donna</option></select></label>
+        <label for="eta">Età<input id="eta" type="number" inputmode="numeric"></label>
+        <label for="peso">Peso (kg)<input id="peso" type="number" inputmode="decimal"></label>
+        <label for="alt">Altezza (cm)<input id="alt" type="number" inputmode="numeric"></label>
+      </div>
+      <p class="mu">Il calcolo vale dai 14 anni. Per bambini e ragazzi più giovani chiedi al pediatra.</p>
+      <div class="riga">
+        <label for="att">Attività<select id="att"><option>sedentario</option><option>leggera</option><option>moderata</option><option>intensa</option><option>molto-intensa</option></select></label>
+        <label for="obi">Obiettivo<select id="obi"><option>dimagrire</option><option>mantenere</option><option>aumentare</option></select></label>
+      </div>
+      <label for="kcal">Calorie decise da te (vuoto = calcolo automatico)<input id="kcal" type="number" inputmode="numeric"></label>
+    </fieldset>
+    <fieldset><legend>Alimentazione</legend>
+      <label for="ali">Tipo<select id="ali"><option>mediterranea</option><option>vegetariana</option><option>vegana</option><option>low-carb</option><option>chetogenica</option><option>sportiva</option><option>iperproteica</option></select></label>
+      <p class="mu">Condizioni di salute (facoltative)</p>
+      <div class="riga">
+        <label class="sp"><input type="checkbox">diabete</label><label class="sp"><input type="checkbox">ipertensione</label>
+        <label class="sp"><input type="checkbox">celiachia</label><label class="sp"><input type="checkbox">intolleranza-lattosio</label>
+        <label class="sp"><input type="checkbox">colesterolo-alto</label><label class="sp"><input type="checkbox">insufficienza-renale</label>
+      </div>
+      <label for="esi">Esigenze particolari (sport, lavoro, turni…)<input id="esi" placeholder="es. allenamento funzionale la sera"></label>
+    </fieldset>
+    <fieldset><legend>Pasti</legend>
+      <div class="riga">
+        <label class="sp"><input type="checkbox" checked>colazione</label><label class="sp"><input type="checkbox">spuntino</label>
+        <label class="sp"><input type="checkbox" checked>pranzo</label><label class="sp"><input type="checkbox">merenda</label>
+        <label class="sp"><input type="checkbox" checked>cena</label>
+      </div>
+      <div class="riga">
+        <label for="gg">Giorni<input id="gg" type="number" value="2"></label>
+        <label for="min">Minuti per pasto<input id="min" type="number" value="30"></label>
+        <label for="bud">Budget settimanale (€)<input id="bud" type="number"></label>
+      </div>
+      <label for="ing">Ingredienti disponibili (separati da virgola)<input id="ing"></label>
+      <label for="fre">Quante volte a settimana, formato alimento:volte<input id="fre"></label>
+    </fieldset>
+    <button class="grande" id="vai">Crea il piano</button>
+    <button type="button" class="grande sec" id="tutti" style="margin-top:8px">Crea i piani per tutta la famiglia</button>
+    <div class="ok" id="msg" role="status"></div>
+  </form>
+
+  <section id="ris" hidden>
+    <div class="scheda" id="obiet"></div>
+    <div id="avvisi"></div>
+    <div class="tab" role="tablist">
+      <button type="button" role="tab" id="t1" aria-selected="true">Piano</button>
+      <button type="button" role="tab" id="t2" aria-selected="false">Spesa</button>
+      <button type="button" role="tab" id="t3" aria-selected="false">Spesa famiglia</button>
+    </div>
+    <div id="piano"></div>
+    <div id="spesa" class="scheda spesa" hidden>
+      <p class="mu" id="spnota"></p>
+      <ul id="elenco"></ul>
+      <div class="riga" style="margin-top:12px"><button type="button" class="sec" id="copia">Copia</button></div>
+    </div>
+    <p class="nota">Indicazioni generali, non sostituiscono il parere di medico o dietista.</p>
+  </section>
+</main>
+
+<script>
+const P=(t,n,k,p,c,g,m,e,i,pr)=>({t,n,k,p,c,g,m,e,i,pr});
+const MEMBRI=[
+ {nome:"Roberto",d:{sesso:"uomo",eta:46,peso:78,alt:176,att:"moderata",obi:"mantenere",ali:"mediterranea",bud:70,ing:"riso, ceci, zucchine, olio",fre:"pesce:1, legumi:2",ng:1},
+  ob:{k:2180,p:98,c:273,g:78},
+  ctrl:"Controllo completato: calorie medie 2.118 kcal (−3%), proteine 112 g (+14%), nessuno squilibrio oltre le soglie.",
+  giorni:[
+   {n:"Lunedì",p:[
+    P("colazione","Yogurt greco, avena e mirtilli",554,28,70,18,5,1.8,[["yogurt greco",200],["fiocchi d'avena",60],["mirtilli",80],["noci",15]],"Mescola lo yogurt con l'avena, aggiungi i mirtilli e le noci."),
+    P("pranzo","Pasta integrale con ceci e zucchine",852,40,110,28,25,2.6,[["pasta integrale",90],["ceci",120],["zucchine",150],["olio",10]],"Cuoci la pasta, salta le zucchine, unisci i ceci e condisci."),
+    P("cena","Branzino al forno con patate",770,50,75,30,30,5.2,[["branzino",220],["patate",250],["spinaci",120],["olio",10]],"Inforna pesce e patate a 190 °C per 25 minuti, servi con gli spinaci.")]},
+   {n:"Martedì",p:[
+    P("colazione","Pane integrale, ricotta e pera",540,24,72,16,5,1.9,[["pane integrale",80],["ricotta",120],["pera",150]],"Spalma la ricotta sul pane e servi con la pera a fette."),
+    P("pranzo","Riso con lenticchie e verdure",830,38,112,25,25,2.4,[["riso",90],["lenticchie",120],["zucchine",150],["olio",10]],"Cuoci il riso, scalda le lenticchie con le verdure, unisci."),
+    P("cena","Frittata di verdure e pane",690,44,60,30,20,3.1,[["uova",180],["zucchine",150],["pane integrale",60],["olio",10]],"Cuoci la frittata in padella con le zucchine e servi con il pane.")]}],
+  alt:{colazione:P("colazione","Porridge con mela e mandorle",548,22,75,17,8,1.5,[["fiocchi d'avena",70],["latte di soia",200],["mela",120],["mandorle",15]],"Scalda l'avena nel latte, aggiungi mela e mandorle."),
+       pranzo:P("pranzo","Insalata di farro, ceci e tonno",845,42,100,30,15,3.4,[["farro",90],["ceci",100],["tonno al naturale",80],["pomodori",150],["olio",10]],"Cuoci il farro, raffreddalo e mescola con il resto."),
+       cena:P("cena","Merluzzo in padella con riso",640,45,70,18,20,4.6,[["merluzzo",220],["riso",70],["pomodorini",150],["olio",10]],"Cuoci il merluzzo con i pomodorini e servi sul riso.")}},
+ {nome:"Giulia",d:{sesso:"donna",eta:44,peso:62,alt:165,att:"leggera",obi:"mantenere",ali:"vegetariana",bud:50,ing:"riso, lenticchie, pane",fre:"legumi:2",ng:1},
+  ob:{k:1750,p:74,c:232,g:58},
+  ctrl:"Controllo completato: calorie medie 1.646 kcal (−6%), proteine 82 g (+10%), nessuno squilibrio oltre le soglie.",
+  giorni:[
+   {n:"Lunedì",p:[
+    P("colazione","Pane integrale, ricotta e pera",446,20,60,14,5,1.6,[["pane integrale",70],["ricotta",100],["pera",150]],"Spalma la ricotta sul pane e servi con la pera a fette."),
+    P("pranzo","Riso con lenticchie e verdure",640,30,85,20,25,2.2,[["riso",80],["lenticchie",100],["zucchine",150],["olio",8]],"Cuoci il riso, scalda le lenticchie con le verdure, unisci."),
+    P("cena","Frittata di verdure e pane",594,35,55,26,20,2.9,[["uova",150],["zucchine",150],["pane integrale",50],["olio",8]],"Cuoci la frittata in padella con le zucchine e servi con il pane.")]},
+   {n:"Martedì",p:[
+    P("colazione","Yogurt e frutta",394,18,58,10,3,1.7,[["yogurt greco",150],["mirtilli",80],["fiocchi d'avena",40]],"Unisci yogurt, frutta e avena."),
+    P("pranzo","Pasta integrale e ceci",634,28,90,18,20,2.1,[["pasta integrale",80],["ceci",100],["pomodorini",150],["olio",8]],"Cuoci la pasta, unisci i ceci e i pomodorini."),
+    P("cena","Polpette di ceci e insalata",584,32,60,24,25,2.8,[["ceci",150],["uova",60],["insalata",100],["olio",8]],"Forma le polpette e cuocile in forno 20 minuti.")]}],
+  alt:{colazione:P("colazione","Porridge con mela e mandorle",440,18,62,12,8,1.5,[["fiocchi d'avena",60],["latte di soia",200],["mela",120],["mandorle",10]],"Scalda l'avena nel latte, aggiungi mela e mandorle."),
+       pranzo:P("pranzo","Insalata di farro, ceci e feta",690,28,95,22,15,3.0,[["farro",80],["ceci",100],["feta",50],["pomodori",150],["olio",8]],"Cuoci il farro, raffreddalo e mescola con il resto."),
+       cena:P("cena","Parmigiana di melanzane al forno",532,30,40,28,35,3.3,[["melanzane",300],["mozzarella",80],["passata",150],["olio",8]],"Griglia le melanzane, componi gli strati e inforna.")}}
+];
+const CASA=["riso","ceci","zucchine","olio","lenticchie","pane"];
+const $=s=>document.querySelector(s), K="mangiamo-anteprima-chiave";
+const nf=n=>n.toLocaleString("it-IT"), euro=n=>n.toFixed(2).replace(".",",");
+let att=0, vista="piano"; const creato=new Set();
+try{const k=localStorage.getItem(K);if(k)$("#chiave").value=k}catch(e){}
+
+function chips(){
+  $("#chips").innerHTML=MEMBRI.map((m,i)=>`<button type="button" class="chip" role="tab" data-i="${i}" aria-selected="${i===att}">${m.nome}${creato.has(i)?" ✓":""}</button>`).join("");
+}
+function carica(){
+  const m=MEMBRI[att], d=m.d;
+  $("#lp").textContent="Profilo di "+m.nome;
+  $("#sesso").value=d.sesso;$("#eta").value=d.eta;$("#peso").value=d.peso;$("#alt").value=d.alt;
+  $("#att").value=d.att;$("#obi").value=d.obi;$("#ali").value=d.ali;$("#bud").value=d.bud;$("#ing").value=d.ing;$("#fre").value=d.fre;
+  $("#vai").textContent="Crea il piano per "+m.nome;
+  chips(); mostra();
+}
+function voci(ms){
+  const tot=new Map();
+  ms.forEach(m=>m.giorni.forEach(g=>g.p.forEach(p=>p.i.forEach(([n,q])=>tot.set(n,(tot.get(n)||0)+q)))));
+  return [...tot].map(([n,q])=>({n,q,c:CASA.some(d=>n.includes(d))})).sort((a,b)=>a.c-b.c||a.n.localeCompare(b.n,"it"));
+}
+function mostra(){
+  const ha=creato.has(att), fam=MEMBRI.filter((_,i)=>creato.has(i));
+  $("#ris").hidden=!ha && fam.length<2;
+  $("#t3").hidden=fam.length<2;
+  $("#t1").disabled=$("#t2").disabled=!ha;
+  if(!ha && vista!=="famiglia") vista="famiglia";
+  [["#t1","piano"],["#t2","spesa"],["#t3","famiglia"]].forEach(([s,v])=>$(s).setAttribute("aria-selected",vista===v));
+  const m=MEMBRI[att];
+  $("#obiet").hidden=$("#avvisi").hidden=vista==="famiglia"||!ha;
+  if(ha){
+    $("#obiet").innerHTML=`<b>${m.nome}: ${nf(m.ob.k)} kcal al giorno</b> <span class="mu">(calcolate)</span>
+      <div class="obi"><div><b>${nf(m.ob.k)}</b>kcal</div><div><b>${m.ob.p} g</b>proteine</div><div><b>${m.ob.c} g</b>carboidrati</div><div><b>${m.ob.g} g</b>grassi</div></div>`;
+    $("#avvisi").innerHTML=`<div class="av info">${m.ctrl}</div>`;
+  }
+  $("#piano").hidden=vista!=="piano"||!ha;
+  $("#spesa").hidden=vista==="piano";
+  $("#piano").innerHTML=!ha?"":m.giorni.map((g,gi)=>`<div class="scheda"><h3>${g.n}</h3>`+g.p.map((p,pi)=>`
+    <div class="pasto"><div class="tipo">${p.t}</div><b>${p.n}</b>
+    <div class="m">${p.k} kcal · P ${p.p} · C ${p.c} · G ${p.g} · ${p.m} min · ${euro(p.e)} €</div>
+    <div>${p.i.map(x=>x[0]+" "+x[1]+" g").join(", ")}</div><div class="mu">${p.pr}</div>
+    <div style="margin-top:6px"><button type="button" class="sec pic" data-g="${gi}" data-p="${pi}">Cambia pasto</button></div></div>`).join("")+`</div>`).join("");
+  const lista=voci(vista==="famiglia"?fam:[m]);
+  $("#spnota").textContent=vista==="famiglia"?"Somma dei piani di "+fam.map(x=>x.nome).join(", ")+".":"";
+  const sp=new Set([...document.querySelectorAll("#elenco input:checked")].map(i=>i.value));
+  $("#elenco").innerHTML=lista.map(v=>`<li class="${sp.has(v.n)?"fatto":""}"><label><input type="checkbox" value="${v.n}" ${sp.has(v.n)?"checked":""}><span>${v.n}: ${nf(v.q)} g</span> ${v.c?"<em>(già in casa)</em>":""}</label></li>`).join("");
+  window._voci=lista;
+}
+function crea(tutti){
+  try{ $("#ricorda").checked ? localStorage.setItem(K,$("#chiave").value.trim()) : localStorage.removeItem(K) }catch(x){}
+  if(!$("#chiave").value.trim()){ $("#msg").textContent="Inserisci prima la tua chiave IA."; return }
+  (tutti?MEMBRI.map((_,i)=>i):[att]).forEach(i=>creato.add(i));
+  vista="piano"; $("#msg").textContent="Piano di esempio pronto (nell'app vera lo crea l'IA con la tua chiave).";
+  chips(); mostra(); $("#ris").scrollIntoView({behavior:"smooth"});
+}
+$("#f").addEventListener("submit",e=>{e.preventDefault();crea(false)});
+$("#tutti").onclick=()=>crea(true);
+$("#chips").addEventListener("click",e=>{const b=e.target.closest("[data-i]");if(b){att=+b.dataset.i;vista=creato.has(att)?"piano":vista;carica()}});
+$("#agg").onclick=()=>{$("#msg").textContent="Nell'app vera puoi aggiungere altre persone; in questa anteprima ci sono due persone di esempio."};
+$("#piano").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-g]"); if(!b) return;
+  const m=MEMBRI[att], p=m.giorni[b.dataset.g].p, i=+b.dataset.p, prec=p[i], a=m.alt[prec.t];
+  p[i]={...a}; m.alt[prec.t]={...prec}; mostra();
+});
+$("#t1").onclick=()=>{vista="piano";mostra()}; $("#t2").onclick=()=>{vista="spesa";mostra()}; $("#t3").onclick=()=>{vista="famiglia";mostra()};
+$("#elenco").addEventListener("change",e=>e.target.closest("li").classList.toggle("fatto",e.target.checked));
+$("#copia").onclick=async()=>{
+  const t=window._voci.filter(v=>!v.c).map(v=>`${v.n}: ${v.q} g`).join("\n");
+  try{await navigator.clipboard.writeText(t);$("#copia").textContent="Copiato"}catch(x){$("#copia").textContent="Seleziona e copia a mano"}
+};
+carica();
+</script>
+</body>
+</html>
