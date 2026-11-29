@@ -62,6 +62,8 @@ describe("prodotti dell'utente nella lista della spesa", () => {
       [{ nome: "riso", grammi: 300, giaDisponibile: false }, { nome: "olio", grammi: 20, giaDisponibile: true }],
       [prod("caffè"), preso, prod("latte", "1,5", "l")]);
     expect(t).toBe("riso: 300 g\ncaffè\nlatte 1,5 l");
+    expect(testoSpesa([{ nome: "riso", grammi: 300, giaDisponibile: false }], [], "68,40 €")).toBe("riso: 300 g\nTotale stimato: 68,40 €");
+    expect(testoSpesa([], [], undefined)).toBe("");
   });
 });
 

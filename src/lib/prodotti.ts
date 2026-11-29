@@ -59,9 +59,10 @@ export function pulisciProdotti(v: unknown): ProdottoSpesa[] {
 }
 
 /** Testo da copiare: ingredienti del piano non ancora in casa, più i prodotti non ancora presi. */
-export function testoSpesa(voci: VoceSpesa[], prodotti: ProdottoSpesa[]): string {
+export function testoSpesa(voci: VoceSpesa[], prodotti: ProdottoSpesa[], totale?: string): string {
   return [
     ...voci.filter((v) => !v.giaDisponibile).map((v) => `${v.nome}: ${v.grammi} g`),
     ...prodotti.filter((p) => !p.preso).map(descriviProdotto),
+    ...(totale ? [`Totale stimato: ${totale}`] : []),
   ].join("\n");
 }

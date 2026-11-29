@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import type { VoceSpesa } from "@/lib/spesa";
 import {
   MAX_NOME_PRODOTTO, MAX_PRODOTTI, UNITA, aggiungiProdotto, descriviProdotto, preparaProdotto, testoSpesa, type ProdottoSpesa,
@@ -11,8 +12,8 @@ export type PersonaProdotti = { id: string; nome: string; prodotti: ProdottoSpes
  * Lista della spesa: ingredienti del piano (se c'è) più i prodotti aggiunti a mano.
  * Con `famiglia` mostra i prodotti di tutti; si aggiunge sempre alla persona attiva.
  */
-export default function ListaSpesa({ voci, titoloVoci, persone, attivoId, famiglia, cambia, presi, setPresi }: {
-  voci: VoceSpesa[]; titoloVoci: string; persone: PersonaProdotti[]; attivoId: string; famiglia: boolean;
+export default function ListaSpesa({ voci, titoloVoci, costo, totaleTesto, persone, attivoId, famiglia, cambia, presi, setPresi }: {
+  voci: VoceSpesa[]; titoloVoci: string; costo?: ReactNode; totaleTesto?: string; persone: PersonaProdotti[]; attivoId: string; famiglia: boolean;
   cambia: (personaId: string, prodotti: ProdottoSpesa[]) => void;
   presi: string[]; setPresi: (v: string[]) => void;
 }) {
@@ -42,6 +43,7 @@ export default function ListaSpesa({ voci, titoloVoci, persone, attivoId, famigl
 
   return (
     <div className="scheda spesa">
+      {costo}
       {voci.length > 0 && (<>
         <h4 style={{ margin: "0 0 4px" }}>{titoloVoci}</h4>
         <ul>{voci.map((v) => (
@@ -85,7 +87,7 @@ export default function ListaSpesa({ voci, titoloVoci, persone, attivoId, famigl
 
       <div className="riga" style={{ marginTop: 10 }}>
         <button type="button" className="sec" onClick={async () => {
-          try { await navigator.clipboard.writeText(testoSpesa(voci, tutti)); setCopiato(true); } catch { setCopiato(false); }
+          try { await navigator.clipboard.writeText(testoSpesa(voci, tutti, totaleTesto)); setCopiato(true); } catch { setCopiato(false); }
         }}>{copiato ? "Copiato" : "Copia"}</button>
         <button type="button" className="sec" onClick={() => window.print()}>Stampa</button>
         {presiCount > 0 && (

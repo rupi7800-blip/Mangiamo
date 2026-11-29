@@ -211,3 +211,40 @@ describe("frequenze per categoria", () => {
     expect(a.some((x) => x.testo.includes("pesce"))).toBe(false);
   });
 });
+
+describe("budget, tempo e frequenze", () => {
+  const obiettivo = { kcal: 2760, proteineG: 120, carboidratiG: 300, grassiG: 120 };
+  const tipi = ["colazione", "pranzo", "cena"];
+  const settimanaCosto = (costo: number, minuti = 20) => settimana(tipi.map((tipo) => ({ ...pasto(920, "x", 40, 100, 40), tipo, costoEuro: costo, minuti })));
+  const conBudget = (b: number | undefined, minutiPerPasto = 30) => richiestaSchema.parse({ profilo, alimentazione: "mediterranea", budgetSettimanaleEuro: b, minutiPerPasto });
+
+  it("il modulo manda il budget e il tempo per pasto", () => {
+    expect(costruisciCorpo({ ...DATI_INIZIALI, budget: "70" }).budgetSettimanaleEuro).toBe(70);
+    expect(costruisciCorpo({ ...DATI_INIZIALI, budget: "62,5" }).budgetSettimanaleEuro).toBe(62.5);
+    expect(costruisciCorpo({ ...DATI_INIZIALI, budget: "" }).budgetSettimanaleEuro).toBeUndefined();
+    expect(costruisciCorpo({ ...DATI_INIZIALI, minuti: "15" }).minutiPerPasto).toBe(15);
+    expect(richiestaSchema.safeParse(costruisciCorpo({ ...DATI_INIZIALI, budget: "70" })).success).toBe(true);
+  });
+  it("il prompt riporta il budget solo se c'è", () => {
+    expect(costruisciRichiesta(conBudget(70), obiettivo)).toContain("Budget settimanale: 70 €.");
+    expect(costruisciRichiesta(conBudget(undefined), obiettivo)).not.toContain("Budget settimanale");
+  });
+  it("un piano che costa più del budget è segnalato; uno nei limiti no", () => {
+    // 3 pasti x 7 giorni x 4 € = 84 € contro 70 € di budget: oltre il 10% di tolleranza
+    const caro = analizzaPiano(settimanaCosto(4), conBudget(70), obiettivo);
+    expect(caro.some((a) => a.gravita === "attenzione" && a.testo === "Costo stimato 84 € sopra il budget di 70 €.")).toBe(true);
+    expect(analizzaPiano(settimanaCosto(3), conBudget(70), obiettivo).some((a) => a.testo.includes("sopra il budget"))).toBe(false); // 63 €
+    expect(analizzaPiano(settimanaCosto(4), conBudget(undefined), obiettivo).some((a) => a.testo.includes("sopra il budget"))).toBe(false);
+  });
+  it("il budget è settimanale: con meno giorni il tetto scala", () => {
+    const r3 = richiestaSchema.parse({ profilo, alimentazione: "mediterranea", giorni: 3, budgetSettimanaleEuro: 70 });
+    const tre = { giorni: GIORNI_SETTIMANA.slice(0, 3).map((nome) => ({ nome, pasti: tipi.map((tipo) => ({ ...pasto(920, "x", 40, 100, 40), tipo, costoEuro: 4 })) })) };
+    // 3 giorni x 3 pasti x 4 € = 36 € contro 70 x 3/7 = 30 €
+    expect(analizzaPiano(tre, r3, obiettivo).some((a) => a.testo === "Costo stimato 36 € sopra il budget di 30 €.")).toBe(true);
+  });
+  it("il tempo oltre il limite è segnalato come informazione", () => {
+    const lento = analizzaPiano(settimanaCosto(1, 45), conBudget(undefined, 30), obiettivo);
+    expect(lento.some((a) => a.gravita === "info" && a.testo.includes("45 minuti, oltre i 30"))).toBe(true);
+    expect(analizzaPiano(settimanaCosto(1, 30), conBudget(undefined, 30), obiettivo).some((a) => a.testo.includes("oltre i"))).toBe(false);
+  });
+});
