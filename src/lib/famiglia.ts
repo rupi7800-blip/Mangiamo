@@ -53,6 +53,9 @@ export function giorniValidi(v: unknown): number {
   return Number.isFinite(n) && n >= 1 ? Math.min(7, n) : 7;
 }
 
+/** Budget settimanale scritto nel modulo, se valido. */
+export const budgetDi = (d: Dati): number | undefined => num(d.budget);
+
 /** Trasforma i campi del modulo nel corpo della richiesta per l'API. */
 export function costruisciCorpo(d: Dati) {
   const pasti = TIPI_PASTO.filter((t) => d.pasti.includes(t));

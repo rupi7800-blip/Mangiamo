@@ -28,3 +28,39 @@ export function sostituisciPastoNelPiano(piano: Piano, giorno: number, pasto: nu
       gi !== giorno ? g : { ...g, pasti: g.pasti.map((p, pi) => (pi === pasto ? nuovo : p)) }),
   };
 }
+
+// ---------- Costo della spesa ----------
+
+const centesimi = (n: number) => Math.round(n * 100) / 100;
+
+/** "68,40 €": due decimali, virgola. */
+export const formattaEuro = (n: number): string => `${centesimi(n).toFixed(2).replace(".", ",")} €`;
+
+export type RiepilogoCosto = {
+  /** Costo stimato di tutto il piano (somma dei pasti). */
+  totale: number;
+  giorni: number;
+  /** Equivalente su 7 giorni (uguale al totale se il piano è già di 7 giorni). */
+  settimanale: number;
+  budget?: number;
+  /** Budget meno costo settimanale: negativo se il budget è superato. */
+  differenza?: number;
+};
+
+/** Somma i costi stimati dei pasti e li confronta con il budget settimanale, se c'è. */
+export function riepilogoCosto(piano: Piano, budgetSettimanale?: number): RiepilogoCosto {
+  const totale = centesimi(piano.giorni.reduce((a, g) => a + g.pasti.reduce((s, p) => s + (Number.isFinite(p.costoEuro) ? p.costoEuro : 0), 0), 0));
+  const giorni = piano.giorni.length;
+  const settimanale = giorni > 0 ? centesimi((totale / giorni) * 7) : 0;
+  const budget = budgetSettimanale && budgetSettimanale > 0 ? budgetSettimanale : undefined;
+  return { totale, giorni, settimanale, ...(budget !== undefined ? { budget, differenza: centesimi(budget - settimanale) } : {}) };
+}
+
+/** Somma di più persone: totale e settimanale si sommano; il budget solo se ce l'hanno tutte. */
+export function sommaCosti(righe: RiepilogoCosto[]): { totale: number; settimanale: number; budget?: number; differenza?: number } {
+  const settimanale = centesimi(righe.reduce((a, r) => a + r.settimanale, 0));
+  const totale = centesimi(righe.reduce((a, r) => a + r.totale, 0));
+  const tutti = righe.length > 0 && righe.every((r) => r.budget !== undefined);
+  const budget = tutti ? centesimi(righe.reduce((a, r) => a + (r.budget as number), 0)) : undefined;
+  return { totale, settimanale, ...(budget !== undefined ? { budget, differenza: centesimi(budget - settimanale) } : {}) };
+}

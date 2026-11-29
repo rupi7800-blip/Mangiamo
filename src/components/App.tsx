@@ -8,10 +8,12 @@ import { riepilogoFabbisogno } from "@/lib/fabbisogno";
 import PannelloIA, { type Registro } from "./PannelloIA";
 import ListaSpesa from "./ListaSpesa";
 import RipartoPasti from "./RipartoPasti";
+import { CostoFamiglia, CostoSpesa } from "./CostoSpesa";
+import { formattaEuro, riepilogoCosto, sommaCosti } from "@/lib/spesa";
 import { inTesto, ripartoPredefinito } from "@/lib/riparto";
 import type { ProdottoSpesa } from "@/lib/prodotti";
 import {
-  costruisciCorpo, giorniValidi, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
+  budgetDi, costruisciCorpo, giorniValidi, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
 } from "@/lib/famiglia";
 
 const CHIAVE = "mangiamo-chiave-ia";
@@ -215,6 +217,10 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const spesaFamiglia = unisciSpesa(conPiano.map((m) => (m.esito as Esito).spesa));
   const cambiaProdotti = (id: string, prodotti: ProdottoSpesa[]) =>
     modifica(id, (m) => ({ ...m, dati: { ...m.dati, prodotti } }));
+  // Costo stimato della spesa: del piano di ciascuno e della famiglia.
+  const costoAttivo = esito ? riepilogoCosto(esito.piano, budgetDi(d)) : null;
+  const costiPersone = conPiano.map((m) => ({ nome: m.nome, r: riepilogoCosto((m.esito as Esito).piano, budgetDi(m.dati)) }));
+  const costoFamiglia = sommaCosti(costiPersone.map((c) => c.r));
   // Senza piano la lista funziona lo stesso, con i soli prodotti aggiunti a mano.
   const vistaAttiva = vista === "piano" && !esito ? "spesa" : vista;
   const occupato = lavoro !== null;
@@ -363,6 +369,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
               <div className="macro">Proteine {esito.obiettivo.proteineG} g · Carboidrati {esito.obiettivo.carboidratiG} g · Grassi {esito.obiettivo.grassiG} g</div>
               {esito.consumo && <div className="macro">Token usati: {esito.consumo.input.toLocaleString("it-IT")} in ingresso, {esito.consumo.output.toLocaleString("it-IT")} in uscita</div>}
             </div>
+            {costoAttivo && vistaAttiva === "piano" && <CostoSpesa r={costoAttivo} />}
             {esito.avvisi.map((a, i) => <div key={i} className={`avviso ${a.gravita}`}>{a.testo}</div>)}
           </>)}
 
@@ -396,6 +403,10 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
               famiglia={vistaAttiva === "famiglia"}
               voci={vistaAttiva === "famiglia" ? spesaFamiglia : esito?.spesa ?? []}
               titoloVoci={vistaAttiva === "famiglia" ? `Dai piani di ${conPiano.map((m) => m.nome).join(", ")}` : `Dal piano di ${attivo.nome}`}
+              costo={vistaAttiva === "famiglia"
+                ? (conPiano.length > 0 && <CostoFamiglia righe={costiPersone.map((c) => ({ nome: c.nome, settimanale: c.r.settimanale }))} totale={costoFamiglia} />)
+                : (costoAttivo && <CostoSpesa r={costoAttivo} />)}
+              totaleTesto={vistaAttiva === "famiglia" ? (conPiano.length > 0 ? formattaEuro(costoFamiglia.settimanale) : undefined) : (costoAttivo ? formattaEuro(costoAttivo.totale) : undefined)}
               persone={membri.map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
               attivoId={attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi}
             />

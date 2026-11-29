@@ -68,6 +68,11 @@ table.consumi{border-collapse:collapse;width:100%;font-size:13px}
 table.consumi th,table.consumi td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
 table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
 .sc{overflow-x:auto}
+.costo{background:var(--ac-soft);border-radius:8px;padding:10px;margin:0 0 10px}
+.costo-ok{color:var(--ac);font-weight:600}
+.costo-sopra{color:#b3261e;font-weight:600}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .costo-sopra{color:#ff8a80}}
+:root[data-theme="dark"] .costo-sopra{color:#ff8a80}
 .spesa li{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .spesa li label{flex:1 1 auto}
 @media (max-width:520px){.obi{grid-template-columns:repeat(2,1fr)}label{flex-basis:45%}label.sp{flex-basis:auto}}
@@ -170,6 +175,7 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
 
   <section id="ris" hidden>
     <div class="scheda" id="obiet"></div>
+    <div class="costo" id="costoP" hidden></div>
     <div id="avvisi"></div>
     <div class="tab" role="tablist">
       <button type="button" role="tab" id="t1" aria-selected="true">Piano</button>
@@ -178,6 +184,7 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
     </div>
     <div id="piano"></div>
     <div id="spesa" class="scheda spesa" hidden>
+      <div class="costo" id="costoS" hidden></div>
       <h4 id="titvoci" style="margin:0 0 4px"></h4>
       <ul id="elenco"></ul>
       <h4 id="titprod" style="margin:12px 0 4px"></h4>
@@ -492,6 +499,28 @@ function aggiorna(){
 ["#sesso","#eta","#peso","#alt","#att","#obi","#ali","#kcal","#esi","#gg","#min","#bud","#ing","#fre","#pat","#pasti"].forEach(s=>{$(s).addEventListener("input",aggiorna);$(s).addEventListener("change",aggiorna)});
 // gli ingredienti disponibili cambiano subito cosa è «già in casa» nella lista della spesa
 $("#ing").addEventListener("input",()=>{if(MEMBRI[att].fatto||MEMBRI.some(x=>x.fatto))mostra()});
+// il budget aggiorna subito il confronto con il costo stimato
+$("#bud").addEventListener("input",()=>{if(MEMBRI.some(x=>x.fatto))mostra()});
+/* ---------- Costo stimato della spesa (stesse regole dell'app: riepilogoCosto in src/lib/spesa.ts) ---------- */
+const cent=n=>Math.round(n*100)/100;
+const eur=n=>cent(n).toFixed(2).replace(".",",")+" €";
+function costoDi(m){
+  const tot=cent(m.giorni.reduce((a,g)=>a+g.p.reduce((x,p)=>x+(isFinite(p.e)?p.e:0),0),0)), n=m.giorni.length, sett=n?cent(tot/n*7):0;
+  const b=Number(String(m.d.bud==null?"":m.d.bud).replace(",","."));
+  return {tot,n,sett,bud:b>0?b:undefined,diff:b>0?cent(b-sett):undefined};
+}
+const NOTA_COSTO='<div class="mu">Stima sui prezzi medi: comprende anche gli ingredienti che hai già in casa.</div>';
+function htmlBudget(etichetta,bud,diff){
+  return bud===undefined?"":`<div class="${diff>=0?"costo-ok":"costo-sopra"}">${etichetta} ${eur(bud)}: ${diff>=0?"restano "+eur(diff):"superato di "+eur(-diff)}</div>`;
+}
+function htmlCostoPersona(c){
+  return `<div>Costo stimato della spesa: <b>${eur(c.tot)}</b>${c.n!==7?` per ${c.n} ${c.n===1?"giorno":"giorni"}, circa ${eur(c.sett)} a settimana`:" a settimana"}</div>`+htmlBudget("Budget settimanale",c.bud,c.diff)+NOTA_COSTO;
+}
+function htmlCostoFamiglia(fam){
+  const cs=fam.map(x=>({nome:x.nome,c:costoDi(x)})), sett=cent(cs.reduce((a,x)=>a+x.c.sett,0)), tutti=cs.length>0&&cs.every(x=>x.c.bud!==undefined);
+  const bud=tutti?cent(cs.reduce((a,x)=>a+x.c.bud,0)):undefined;
+  return `<div>Totale stimato della famiglia: <b>${eur(sett)}</b> a settimana</div>`+(cs.length>1?`<div class="mu">${cs.map(x=>esc(x.nome)+" "+eur(x.c.sett)).join(" · ")}</div>`:"")+htmlBudget("Budget della famiglia",bud,bud===undefined?undefined:cent(bud-sett))+NOTA_COSTO;
+}
 const listaCasa=d=>String(d.ing||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
 /** Ingredienti da comprare: somma dei piani; "già in casa" solo se lo è per tutte le persone che lo usano. */
 function voci(ms){
@@ -512,6 +541,7 @@ function mostra(){
     const f=fabbisogno(m.d)||{k:0,P:0,C:0,G:0,auto:true};
     $("#obiet").innerHTML=`<b>${esc(m.nome)}: ${nf(f.k)} kcal al giorno</b> <span class="mu">${f.auto?"(calcolate)":"(scelte da te)"}</span>
       <div class="obi"><div><b>${nf(f.k)}</b>kcal</div><div><b>${f.P} g</b>proteine</div><div><b>${f.C} g</b>carboidrati</div><div><b>${f.G} g</b>grassi</div></div>`;
+    $("#costoP").innerHTML=htmlCostoPersona(costoDi(m)); $("#costoP").hidden=vista!=="piano";
     $("#avvisi").innerHTML=controlla(m).map(([c,t])=>`<div class="av ${c==="gr"?"gr":c==="att"?"att":"info"}">${esc(t)}</div>`).join("");
   }
   $("#piano").hidden=vista!=="piano"||!ha; $("#spesa").hidden=vista==="piano";
@@ -530,6 +560,9 @@ function mostra(){
   $("#pa").textContent=vista==="famiglia"?"Aggiungi a "+m.nome:"Aggiungi";
   $("#presi").hidden=!prodotti.some(x=>x.q.preso);
   window._prodotti=prodotti.map(x=>x.q);
+  const csp=vista==="famiglia"?(fam.length?htmlCostoFamiglia(fam):""):(ha?htmlCostoPersona(costoDi(m)):"");
+  $("#costoS").innerHTML=csp; $("#costoS").hidden=!csp;
+  window._totale=vista==="famiglia"?(fam.length?eur(cent(fam.reduce((a,x)=>a+costoDi(x).sett,0))):""):(ha?eur(costoDi(m).tot):"");
   const sp=new Set([...document.querySelectorAll("#elenco input:checked")].map(i=>i.value));
   $("#elenco").innerHTML=lista.map(v=>`<li class="${sp.has(v.n)?"fatto":""}"><label><input type="checkbox" value="${esc(v.n)}" ${sp.has(v.n)?"checked":""}><span>${esc(v.n)}: ${nf(v.q)} g</span> ${v.c?"<em>(già in casa)</em>":""}</label></li>`).join("");
   window._voci=lista;
@@ -608,7 +641,7 @@ $("#piano").addEventListener("click",e=>{
 $("#t1").onclick=()=>{vista="piano";mostra()}; $("#t2").onclick=()=>{vista="spesa";mostra()}; $("#t3").onclick=()=>{vista="famiglia";mostra()};
 $("#elenco").addEventListener("change",e=>e.target.closest("li").classList.toggle("fatto",e.target.checked));
 $("#copia").onclick=async()=>{
-  const t=[...window._voci.filter(v=>!v.c).map(v=>`${v.n}: ${v.q} g`),...window._prodotti.filter(q=>!q.preso).map(descrivi)].join("\n");
+  const t=[...window._voci.filter(v=>!v.c).map(v=>`${v.n}: ${v.q} g`),...window._prodotti.filter(q=>!q.preso).map(descrivi),...(window._totale?["Totale stimato: "+window._totale]:[])].join("\n");
   try{await navigator.clipboard.writeText(t);$("#copia").textContent="Copiato"}catch(x){$("#copia").textContent="Seleziona e copia a mano"}
 };
 disegnaModelli(); disegnaConsumi(); statoChiave();
