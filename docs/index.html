@@ -88,6 +88,7 @@ button.grande{width:100%;font-size:16px}
   </fieldset>
 
   <fieldset><legend>Famiglia</legend>
+    <p class="av att" id="memo" role="alert" hidden>Questo visualizzatore non permette di ricordare i dati: nomi e persone si perdono se ricarichi la pagina.</p>
     <div class="chips" id="chips" role="tablist" aria-label="Persone"></div>
     <div class="riga" style="align-items:flex-end">
       <label for="nuovo">Aggiungi una persona<input id="nuovo" placeholder="Nome"></label>
@@ -266,9 +267,30 @@ $("#f").addEventListener("submit",e=>{e.preventDefault();crea(false)});
 $("#tutti").onclick=()=>crea(true);
 $("#chips").addEventListener("click",e=>{const b=e.target.closest("[data-i]");if(b){att=+b.dataset.i;vista=MEMBRI[att].fatto?"piano":vista;conferma=false;carica()}});
 const KF=K+"-fam";
-function salvaFam(){try{localStorage.setItem(KF,JSON.stringify(MEMBRI.map(({fatto,...m})=>m)))}catch(e){}}
+const valida=o=>Array.isArray(o)&&o.length&&o.every(m=>m&&typeof m.nome==="string"&&m.d&&Array.isArray(m.giorni)&&m.ob&&m.alt);
+const dump=()=>JSON.stringify(MEMBRI.map(({fatto,...m})=>m));
+let memLocale=true, nuvola=null, modificato=false, tNuvola=0;
+try{localStorage.setItem(K+"-prova","1");localStorage.removeItem(K+"-prova")}catch(e){memLocale=false}
+/** Avvisa se nomi e persone non possono essere ricordati da nessuna parte. */
+function statoMemoria(){$("#memo").hidden=memLocale||!!nuvola}
+function salvaFam(){
+  modificato=true;
+  try{localStorage.setItem(KF,dump())}catch(e){}
+  if(nuvola){clearTimeout(tNuvola);tNuvola=setTimeout(()=>{try{nuvola.set({fam:dump()}).catch(()=>{})}catch(e){}},600)}
+}
 function ripristina(){try{const o=JSON.parse(localStorage.getItem(KF)||"null");
-  if(Array.isArray(o)&&o.length&&o.every(m=>m&&typeof m.nome==="string"&&m.d&&Array.isArray(m.giorni)&&m.ob&&m.alt)){MEMBRI.length=0;o.forEach(m=>MEMBRI.push(m))}}catch(e){}}
+  if(valida(o)){MEMBRI.length=0;o.forEach(m=>MEMBRI.push(m))}}catch(e){}}
+/* Memoria privata per utente di Claude (non dipende dal browser): se c'è, nomi e persone si ritrovano ovunque. */
+(async()=>{try{
+  const c=window.claude; if(!c||!c.use) return;
+  const [db,user]=await Promise.all([c.use("db"),c.use("user")]); if(!db||!user) return;
+  const uid=await user.id(); if(!uid) return;
+  const ref=db.doc("data/users/"+uid+"/famiglia"), s=await ref.get();
+  nuvola=ref;
+  const salvato=s.exists&&s.data()&&typeof s.data().fam==="string"?JSON.parse(s.data().fam):null;
+  if(!modificato&&valida(salvato)){MEMBRI.length=0;salvato.forEach(m=>MEMBRI.push(m));att=0;try{localStorage.setItem(KF,dump())}catch(e){}carica()}
+  else if(modificato||memLocale){salvaFam()}   // prima volta: copia quello che c'è già
+}catch(e){}finally{statoMemoria()}})();
 $("#nome").addEventListener("input",()=>{
   const m=MEMBRI[att]; m.nome=$("#nome").value.trim().slice(0,30)||"Persona";
   $("#lp").textContent="Profilo di "+m.nome; $("#vai").textContent="Crea il piano per "+m.nome; $("#rim").textContent="Rimuovi "+m.nome;
