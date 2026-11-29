@@ -147,9 +147,12 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
         <label class="sp"><input type="checkbox" value="cena" checked>cena</label>
       </div>
       <div class="riga">
-        <label for="gg">Giorni (anteprima: 1 o 2)<input id="gg" type="number" min="1" max="2" value="2"></label>
+        <label for="gg">Giorni del piano
+          <select id="gg"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option value="7">7 (settimana intera)</option></select>
+        </label>
       </div>
-      <p class="mu">Nell'app vera puoi scegliere anche spuntino e merenda, fino a 7 giorni, e indicare tempo, budget, ingredienti e frequenze: li usa l'IA. Qui non cambiano il piano di esempio.</p>
+      <p class="mu">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
+      <p class="mu">Nell'app vera puoi scegliere anche spuntino e merenda e indicare tempo, budget, ingredienti e frequenze: li usa l'IA. Qui non cambiano il piano di esempio.</p>
     </fieldset>
     <button class="grande" id="vai">Crea il piano</button>
     <button type="button" class="grande sec" id="tutti" style="margin-top:8px">Crea i piani per tutta la famiglia</button>
@@ -219,7 +222,8 @@ const TIT={estrazione:"Lettura degli alimenti",piano:"Piani e cambio pasto",revi
 const $=s=>document.querySelector(s), K="mangiamo-anteprima-chiave", KF=K+"-fam", KM=K+"-modelli", KC=K+"-consumi";
 const nf=n=>n.toLocaleString("it-IT"), euro=n=>n.toFixed(2).replace(".",",");
 const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:2};
+const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7};
+const NOMI_GIORNI=["Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato","Domenica"];
 
 function basale(d){return Math.round(10*d.peso+6.25*d.alt-5*d.eta+(d.sesso==="uomo"?5:-161))}
 function ripartizione(d){return (d.pat.includes("diabete")&&d.ali!=="chetogenica")?[.2,.4,.4]:RIP[d.ali]}
@@ -236,11 +240,21 @@ function scalaPasto(p,f){
   const P=Math.round(p.p*f),C=Math.round(p.c*f),G=Math.round(p.g*f);
   return {...p,p:P,c:C,g:G,k:4*P+4*C+9*G,e:+(p.e*(.5+.5*f)).toFixed(2),i:p.i.map(([n,q])=>[n,Math.max(5,Math.round(q*f/5)*5)])};
 }
+/** Settimana di esempio: due menù che si alternano, con un pasto diverso al giorno dal terzo in poi. */
+/** Numero di giorni scelto: intero da 1 a 7 (7 se manca o non è valido). */
+function giorniN(d){const n=Math.round(Number(d&&d.gg));return Number.isFinite(n)&&n>=1?Math.min(7,n):7}
+function settimana(m){
+  return NOMI_GIORNI.map((nome,i)=>{
+    let ps=m.tpl[i%2].p.map(p=>({...p}));
+    if(i>=2){const t=["colazione","pranzo","cena"][i%3], alt=m.alt0[t]; if(alt)ps=ps.map(p=>p.t===t?{...alt,t}:p)}
+    return {n:nome,p:ps};
+  });
+}
 function costruisci(m){
   const d=m.d, fb=fabbisogno(d); if(!fb)return false;
   const tipi=d.pasti.length?d.pasti:["colazione","pranzo","cena"];
-  m.tpl=m.tpl||JSON.parse(JSON.stringify(m.giorni));
-  m.giorni=m.tpl.slice(0,Math.min(2,Math.max(1,d.gg||2))).map(g=>{
+  m.tpl=m.tpl||JSON.parse(JSON.stringify(m.giorni)); m.alt0=m.alt0||JSON.parse(JSON.stringify(m.alt));
+  m.giorni=settimana(m).slice(0,giorniN(d)).map(g=>{
     const ps=g.p.filter(p=>tipi.includes(p.t)), tot=ps.reduce((a,p)=>a+p.k,0)||1, f=fb.k/tot;
     return {n:g.n,p:ps.map(p=>scalaPasto(p,f))};
   });
@@ -350,7 +364,7 @@ function carica(){
   $("#lp").textContent="Profilo di "+m.nome; $("#nome").value=m.nome;
   $("#rim").hidden=MEMBRI.length<2; $("#rim").textContent="Rimuovi "+m.nome;
   $("#sesso").value=d.sesso;$("#eta").value=d.eta;$("#peso").value=d.peso;$("#alt").value=d.alt;
-  $("#att").value=d.att;$("#obi").value=d.obi;$("#ali").value=d.ali;$("#kcal").value=d.kcal;$("#esi").value=d.esi||"";$("#gg").value=d.gg||2;
+  $("#att").value=d.att;$("#obi").value=d.obi;$("#ali").value=d.ali;$("#kcal").value=d.kcal;$("#esi").value=d.esi||"";$("#gg").value=String(giorniN(d));
   document.querySelectorAll("#pat input").forEach(c=>c.checked=d.pat.includes(c.value));
   document.querySelectorAll("#pasti input").forEach(c=>c.checked=d.pasti.includes(c.value));
   $("#vai").textContent="Crea il piano per "+m.nome;
@@ -361,9 +375,9 @@ function aggiorna(){
   const m=MEMBRI[att], d=m.d;
   d.sesso=$("#sesso").value; d.eta=parseFloat($("#eta").value); d.peso=parseFloat($("#peso").value.replace(",",".")); d.alt=parseFloat($("#alt").value);
   d.att=$("#att").value; d.obi=$("#obi").value; d.ali=$("#ali").value; d.kcal=$("#kcal").value.trim(); d.esi=$("#esi").value;
-  d.gg=parseInt($("#gg").value)||2;
   d.pat=[...document.querySelectorAll("#pat input:checked")].map(c=>c.value);
   d.pasti=[...document.querySelectorAll("#pasti input:checked")].map(c=>c.value);
+  d.gg=giorniN({gg:$("#gg").value});
   mostraFab(); salvaFam();
 }
 ["#sesso","#eta","#peso","#alt","#att","#obi","#ali","#kcal","#esi","#gg","#pat","#pasti"].forEach(s=>{$(s).addEventListener("input",aggiorna);$(s).addEventListener("change",aggiorna)});
@@ -401,7 +415,7 @@ function crea(tutti){
   const quali=tutti?MEMBRI:[MEMBRI[att]], senza=quali.filter(m=>!fabbisogno(m.d));
   if(senza.length){$("#msg").textContent="Controlla i dati di "+senza.map(m=>m.nome).join(", ")+": età da 14 anni, peso e altezza validi.";return}
   quali.forEach(m=>{costruisci(m);stimaPiano(m)});
-  vista="piano"; $("#msg").textContent="Piano di esempio adattato al fabbisogno (nell'app vera lo crea l'IA).";
+  vista="piano"; $("#msg").textContent="Piano di esempio di "+giorniN(MEMBRI[att].d)+(giorniN(MEMBRI[att].d)===1?" giorno":" giorni")+", adattato al fabbisogno (nell'app vera lo crea l'IA).";
   disegnaConsumi(); salvaFam(); chips(); mostra(); $("#ris").scrollIntoView({behavior:"smooth"});
 }
 $("#f").addEventListener("submit",e=>{e.preventDefault();crea(false)});
@@ -414,7 +428,7 @@ $("#nome").addEventListener("input",()=>{
 });
 $("#agg").onclick=()=>{
   const nome=$("#nuovo").value.trim().slice(0,30)||"Persona "+(MEMBRI.length+1), base=JSON.parse(JSON.stringify(MEMBRI[0]));
-  base.nome=nome; base.fatto=false; base.d={...DEF,pat:[],pasti:[...DEF.pasti]}; base.giorni=JSON.parse(JSON.stringify(base.tpl||base.giorni)); delete base.tpl;
+  base.nome=nome; base.fatto=false; base.d={...DEF,pat:[],pasti:[...DEF.pasti]}; base.giorni=JSON.parse(JSON.stringify(base.tpl||base.giorni)); delete base.tpl; delete base.alt0;
   MEMBRI.push(base); att=MEMBRI.length-1; $("#nuovo").value=""; conferma=false; vista="piano"; salvaFam(); carica();
   $("#msg").textContent=nome+" è stata aggiunta: inserisci i suoi dati e premi «Crea il piano».";
 };

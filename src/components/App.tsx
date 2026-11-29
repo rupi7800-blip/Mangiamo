@@ -7,7 +7,7 @@ import { sommaConsumo, type Consumi, type Scelte } from "@/lib/modelli";
 import { riepilogoFabbisogno } from "@/lib/fabbisogno";
 import PannelloIA, { type Registro } from "./PannelloIA";
 import {
-  costruisciCorpo, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
+  costruisciCorpo, giorniValidi, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
 } from "@/lib/famiglia";
 
 const CHIAVE = "mangiamo-chiave-ia";
@@ -303,9 +303,14 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <label>Esigenze particolari (sport, lavoro, turni…) <input maxLength={300} value={d.esigenze} onChange={(e) => agg("esigenze", e.target.value)} /></label>
         </fieldset>
         <fieldset><legend>Pasti</legend>
+          <p className="macro">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
           <Spunte voci={TIPI_PASTO} scelte={d.pasti} cambia={(v) => agg("pasti", v)} />
           <div className="riga">
-            <label>Giorni <input type="number" min={1} max={7} value={d.giorni} onChange={(e) => agg("giorni", e.target.value)} /></label>
+            <label>Giorni del piano
+              <select id="giorni" value={String(giorniValidi(d.giorni))} onChange={(e) => agg("giorni", e.target.value)}>
+                {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n === 7 ? "7 (settimana intera)" : n}</option>)}
+              </select>
+            </label>
             <label>Minuti per pasto <input type="number" inputMode="numeric" value={d.minuti} onChange={(e) => agg("minuti", e.target.value)} /></label>
             <label>Budget settimanale (€) <input type="number" inputMode="numeric" value={d.budget} onChange={(e) => agg("budget", e.target.value)} /></label>
           </div>

@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { pastoSchema, pianoSchema, type Piano, type Richiesta } from "./schema";
+import { GIORNI_SETTIMANA, pastoSchema, pianoSchema, type Piano, type Richiesta } from "./schema";
 import { MAX_TOKEN, maxTokenPiano, modello, type Compito, type Consumo, type Scelte } from "./modelli";
 import type { Macro } from "./nutrition";
 import { REGOLE_ALIMENTAZIONE, REGOLE_PATOLOGIE } from "./profili";
@@ -36,7 +36,7 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
     r.esigenze ? `Esigenze particolari: ${r.esigenze}` : "",
     `Persona: ${r.profilo.sesso}, ${r.profilo.eta} anni, ${r.profilo.pesoKg} kg, ${r.profilo.altezzaCm} cm, attività ${r.profilo.attivita}, obiettivo ${r.profilo.obiettivo}.`,
     `Obiettivo giornaliero: ${obiettivo.kcal} kcal, proteine ${obiettivo.proteineG} g, carboidrati ${obiettivo.carboidratiG} g, grassi ${obiettivo.grassiG} g.`,
-    `Giorni: ${r.giorni}. Pasti al giorno: ${r.pastiPerGiorno.join(", ")}.`,
+    `Piano di esattamente ${r.giorni} ${r.giorni === 1 ? "giorno" : "giorni"} (${GIORNI_SETTIMANA.slice(0, r.giorni).join(", ")}), con questi nomi e in questo ordine${r.giorni === 7 ? ": è un piano settimanale completo" : ""}. Pasti al giorno: ${r.pastiPerGiorno.join(", ")}.`,
     `Tempo massimo per pasto: ${r.minutiPerPasto} minuti.`,
     r.budgetSettimanaleEuro ? `Budget settimanale: ${r.budgetSettimanaleEuro} €.` : "",
     r.ingredienti.length ? `Ingredienti disponibili (usali in via prioritaria, puoi aggiungerne altri): ${r.ingredienti.join(", ")}.` : "",

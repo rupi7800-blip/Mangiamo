@@ -79,7 +79,7 @@ export async function POST(req: Request) {
     if (e instanceof ChiaveNonValida || e instanceof Anthropic.AuthenticationError)
       return NextResponse.json({ errore: "Chiave IA non valida. Controllala e riprova." }, { status: 401 });
     if (e instanceof RispostaTroncata)
-      return NextResponse.json({ errore: "Il piano è troppo lungo: riduci i giorni o i pasti e riprova.", consumo: e.uso }, { status: 502 });
+      return NextResponse.json({ errore: "Il piano è troppo lungo: riduci i pasti al giorno e riprova.", consumo: e.uso }, { status: 502 });
     if (e instanceof ErroreRisposta)
       return NextResponse.json({ errore: "La risposta dell'IA non era utilizzabile: riprova.", consumo: e.uso }, { status: 502 });
     return NextResponse.json({ errore: "Errore nella generazione del piano." }, { status: 502 });

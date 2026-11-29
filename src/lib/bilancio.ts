@@ -13,6 +13,8 @@ export function analizzaPiano(
 ): Avviso[] {
   const avvisi: Avviso[] = [];
   const g = piano.giorni;
+  if (g.length !== r.giorni)
+    avvisi.push({ gravita: "grave", testo: `Il piano ha ${g.length} giorni invece di ${r.giorni}: deve avere esattamente i giorni richiesti, da Lunedì in poi.` });
   const tot = (f: (p: Piano["giorni"][0]["pasti"][0]) => number) =>
     media(g.map((d) => d.pasti.reduce((s, p) => s + f(p), 0)));
 

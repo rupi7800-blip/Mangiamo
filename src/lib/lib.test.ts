@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { calcolaMacro, fabbisognoKcal, metabolismoBasale } from "./nutrition";
 import { analizzaPiano } from "./bilancio";
 import { limiteProteineG, ripartizioneFinale } from "./profili";
-import { estraiPiano, risolviChiave, ChiaveMancante, ChiaveNonValida } from "./ia";
-import { richiestaSchema } from "./schema";
+import { costruisciRichiesta, estraiPiano, risolviChiave, ChiaveMancante, ChiaveNonValida } from "./ia";
+import { GIORNI_SETTIMANA, richiestaSchema } from "./schema";
+const settimana = (pasti: ReturnType<typeof pasto>[]) => ({ giorni: GIORNI_SETTIMANA.map((nome) => ({ nome, pasti })) });
 
 const profilo = { sesso: "uomo", eta: 40, pesoKg: 80, altezzaCm: 180, attivita: "moderata", obiettivo: "mantenere" } as const;
-const r = richiestaSchema.parse({ profilo, alimentazione: "mediterranea", giorni: 1, frequenze: [{ alimento: "pesce", volteSettimana: 7 }] });
+const r = richiestaSchema.parse({ profilo, alimentazione: "mediterranea", frequenze: [{ alimento: "pesce", volteSettimana: 7 }] });
 const pasto = (kcal: number, nome = "riso", proteine = 30, carboidrati = 60, grassi = 20) => ({
   tipo: "pranzo", nome, ingredienti: [{ nome, grammi: 100 }], kcal, proteine, carboidrati, grassi,
   minuti: 20, costoEuro: 4, procedimento: "",
@@ -31,13 +32,53 @@ describe("bilancio", () => {
   const obiettivo = { kcal: 2760, proteineG: 120, carboidratiG: 300, grassiG: 120 };
   const tre = (nome: string) => [0, 1, 2].map(() => pasto(920, nome, 40, 100, 40));
   it("nessun avviso grave se il piano è in linea", () => {
-    const a = analizzaPiano({ giorni: [{ nome: "Lun", pasti: tre("pesce") }] }, r, obiettivo);
+    const a = analizzaPiano(settimana(tre("pesce")), r, obiettivo);
     expect(a.filter((x) => x.gravita !== "info")).toEqual([]);
   });
   it("segnala calorie sotto il metabolismo basale e frequenze mancanti", () => {
-    const a = analizzaPiano({ giorni: [{ nome: "Lun", pasti: [pasto(500)] }] }, r, obiettivo);
+    const a = analizzaPiano(settimana([pasto(500)]), r, obiettivo);
     expect(a.some((x) => x.gravita === "grave")).toBe(true);
     expect(a.some((x) => x.testo.includes("pesce"))).toBe(true);
+  });
+});
+
+describe("numero di giorni del piano", () => {
+  const obiettivo = { kcal: 2760, proteineG: 120, carboidratiG: 300, grassiG: 120 };
+  const tre = [0, 1, 2].map(() => pasto(920, "pesce", 40, 100, 40));
+  const piano = (n: number) => ({ giorni: GIORNI_SETTIMANA.slice(0, n).map((nome) => ({ nome, pasti: tre })) });
+  const conGiorni = (n: number) => richiestaSchema.parse({ profilo, alimentazione: "mediterranea", giorni: n });
+
+  it("si può scegliere da 1 a 7 giorni; senza scelta sono 7", () => {
+    for (let n = 1; n <= 7; n++) expect(conGiorni(n).giorni).toBe(n);
+    expect(r.giorni).toBe(7);
+    expect(richiestaSchema.safeParse({ profilo, alimentazione: "mediterranea", giorni: 0 }).success).toBe(false);
+    expect(richiestaSchema.safeParse({ profilo, alimentazione: "mediterranea", giorni: 8 }).success).toBe(false);
+  });
+  it("il modulo manda sempre un numero valido, anche con valori strani", () => {
+    expect(giorniValidi("3")).toBe(3);
+    expect(giorniValidi("12")).toBe(7);
+    expect(giorniValidi("0")).toBe(7);
+    expect(giorniValidi("")).toBe(7);
+    expect(giorniValidi("abc")).toBe(7);
+    expect(giorniValidi("2.6")).toBe(3);
+    for (const g of ["1", "2", "3", "4", "5", "6", "7", "", "99"]) {
+      expect(richiestaSchema.safeParse(costruisciCorpo({ ...DATI_INIZIALI, giorni: g })).success).toBe(true);
+    }
+    expect(costruisciCorpo({ ...DATI_INIZIALI, giorni: "4" }).giorni).toBe(4);
+  });
+  it("il piano deve avere esattamente i giorni scelti", () => {
+    for (let n = 1; n <= 7; n++) {
+      expect(analizzaPiano(piano(n), conGiorni(n), obiettivo).some((x) => x.testo.includes("giorni invece di"))).toBe(false);
+    }
+    const a = analizzaPiano(piano(3), conGiorni(5), obiettivo);
+    expect(a.some((x) => x.gravita === "grave" && x.testo.includes("3 giorni invece di 5"))).toBe(true);
+    const b = analizzaPiano(piano(7), conGiorni(2), obiettivo);
+    expect(b.some((x) => x.gravita === "grave" && x.testo.includes("7 giorni invece di 2"))).toBe(true);
+  });
+  it("il prompt chiede il numero di giorni e i loro nomi", () => {
+    expect(costruisciRichiesta(conGiorni(3), obiettivo)).toContain("3 giorni (Lunedì, Martedì, Mercoledì)");
+    expect(costruisciRichiesta(conGiorni(1), obiettivo)).toContain("1 giorno (Lunedì)");
+    expect(costruisciRichiesta(conGiorni(7), obiettivo)).toContain("settimanale completo");
   });
 });
 
@@ -86,7 +127,7 @@ describe("chiave IA", () => {
   });
 });
 
-import { costruisciCorpo, DATI_INIZIALI, leggiFamiglia, nuovoMembro, unisciSpesa } from "./famiglia";
+import { costruisciCorpo, DATI_INIZIALI, giorniValidi, leggiFamiglia, nuovoMembro, unisciSpesa } from "./famiglia";
 describe("famiglia", () => {
   it("il modulo di partenza produce una richiesta valida", () => {
     expect(richiestaSchema.safeParse(costruisciCorpo(DATI_INIZIALI)).success).toBe(true);
@@ -123,7 +164,7 @@ describe("famiglia", () => {
 describe("frequenze per categoria", () => {
   it("riconosce 'pesce' anche se l'ingrediente è 'branzino'", () => {
     const pasto3 = { ...pasto(920, "branzino", 40, 100, 40), ingredienti: [{ nome: "branzino", grammi: 200, categoria: "pesce" }] };
-    const piano = { giorni: [{ nome: "Lun", pasti: [pasto3, pasto3, pasto3] }] };
+    const piano = settimana([pasto3, pasto3, pasto3]);
     const a = analizzaPiano(piano, r, { kcal: 2760, proteineG: 120, carboidratiG: 300, grassiG: 120 });
     expect(a.some((x) => x.testo.includes("pesce"))).toBe(false);
   });

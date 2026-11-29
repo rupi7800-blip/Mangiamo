@@ -42,13 +42,19 @@ export function nuovoMembro(nome: string, dati: Dati = DATI_INIZIALI): Membro {
 const lista = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 const num = (s: string) => (s.trim() === "" ? undefined : Number(s.replace(",", ".")));
 
+/** Numero di giorni del piano: sempre un intero da 1 a 7 (7 se manca o non è valido). */
+export function giorniValidi(v: unknown): number {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 ? Math.min(7, n) : 7;
+}
+
 /** Trasforma i campi del modulo nel corpo della richiesta per l'API. */
 export function costruisciCorpo(d: Dati) {
   return {
     profilo: { sesso: d.sesso, eta: num(d.eta), pesoKg: num(d.peso), altezzaCm: num(d.altezza), attivita: d.attivita, obiettivo: d.obiettivo },
     alimentazione: d.alimentazione, patologie: d.patologie, esigenze: d.esigenze.trim() || undefined,
     kcalManuali: num(d.kcal), ingredienti: lista(d.ingredienti),
-    giorni: num(d.giorni) ?? 7, pastiPerGiorno: d.pasti, minutiPerPasto: num(d.minuti) ?? 30,
+    giorni: giorniValidi(d.giorni), pastiPerGiorno: d.pasti, minutiPerPasto: num(d.minuti) ?? 30,
     budgetSettimanaleEuro: num(d.budget),
     frequenze: lista(d.frequenze).map((s) => {
       const [alimento, volte] = s.split(":");
