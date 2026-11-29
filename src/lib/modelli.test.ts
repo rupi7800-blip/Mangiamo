@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const crea = vi.hoisted(() => vi.fn());
 vi.mock("@anthropic-ai/sdk", () => ({ default: class { messages = { create: crea }; } }));
 
-import { casoComplesso, maxTokenPiano, modello, sommaConsumo } from "./modelli";
+import { casoComplesso, maxTokenPiano, modello, scelteDaIntestazione, sommaConsumo } from "./modelli";
 import { descriviAlimenti, estraiAlimenti, generaPiano, revisionePiano, riassuntoPiano, sostituisciPasto, RispostaTroncata } from "./ia";
 import { richiestaSchema } from "./schema";
 
@@ -26,6 +26,17 @@ describe("modelli per compito", () => {
     expect(modello("piano", { MANGIAMO_MODEL: "x" })).toBe("x");
     expect(modello("piano", { MANGIAMO_MODEL: "x", MANGIAMO_MODEL_PIANO: "y" })).toBe("y");
     expect(modello("estrazione", { MANGIAMO_MODEL: "x" })).toBe("claude-haiku-5-5");
+  });
+  it("la scelta dell'utente prevale su ambiente e predefiniti", () => {
+    expect(modello("piano", { MANGIAMO_MODEL_PIANO: "y" }, { piano: "claude-opus-5-5" })).toBe("claude-opus-5-5");
+    expect(modello("piano", { MANGIAMO_MODEL_PIANO: "y" }, { piano: "modello-inventato" })).toBe("y");
+  });
+  it("dall'intestazione passano solo modelli ammessi", () => {
+    expect(scelteDaIntestazione('{"piano":"claude-haiku-5-5","estrazione":"claude-opus-5-5","revisione":"off"}'))
+      .toEqual({ piano: "claude-haiku-5-5", estrazione: "claude-opus-5-5", revisione: "off" });
+    expect(scelteDaIntestazione('{"piano":"gpt-9","revisione":"claude-fantasia","x":1}')).toEqual({});
+    expect(scelteDaIntestazione("non json")).toEqual({});
+    expect(scelteDaIntestazione(null)).toEqual({});
   });
   it("il limite di token cresce con il piano ma ha un tetto sotto la soglia dello streaming", () => {
     expect(maxTokenPiano(1, 3)).toBeLessThan(maxTokenPiano(7, 5));

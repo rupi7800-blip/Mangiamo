@@ -3,12 +3,17 @@ import { NOME_APP } from "@/lib/config";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ALIMENTAZIONI, ATTIVITA, OBIETTIVI, PATOLOGIE, TIPI_PASTO } from "@/lib/schema";
 import type { Archivio } from "@/lib/archivio";
-import { sommaConsumo } from "@/lib/modelli";
+import { sommaConsumo, type Consumi, type Scelte } from "@/lib/modelli";
+import { riepilogoFabbisogno } from "@/lib/fabbisogno";
+import PannelloIA, { type Registro } from "./PannelloIA";
 import {
   costruisciCorpo, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
 } from "@/lib/famiglia";
 
 const CHIAVE = "mangiamo-chiave-ia";
+const MODELLI = "mangiamo-modelli";
+const CONSUMI = "mangiamo-consumi";
+const leggiJson = <T,>(k: string, vuoto: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? "") as T; } catch { return vuoto; } };
 /** Il browser può rifiutare la memoria (navigazione privata, dati bloccati). */
 const memoriaDisponibile = () => { try { localStorage.setItem("mangiamo-prova", "1"); localStorage.removeItem("mangiamo-prova"); return true; } catch { return false; } };
 const ATTIVO = "mangiamo-attivo";
@@ -32,6 +37,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const [chiave, setChiave] = useState("");
   const [salvata, setSalvata] = useState(""); // chiave già memorizzata su questo dispositivo
   const [esitoChiave, setEsitoChiave] = useState("");
+  const [scelte, setScelte] = useState<Scelte>({});
+  const [registro, setRegistro] = useState<Registro>({});
   const [memoriaOk, setMemoriaOk] = useState(true);
   const [membri, setMembri] = useState<Membro[]>(() => [nuovoMembro("Io")]);
   const [attivoId, setAttivoId] = useState("");
@@ -53,6 +60,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   useEffect(() => {
     setMemoriaOk(memoriaDisponibile());
     const k = leggi(CHIAVE); if (k) { setChiave(k); setSalvata(k); }
+    setScelte(leggiJson<Scelte>(MODELLI, {})); setRegistro(leggiJson<Registro>(CONSUMI, {}));
     let vivo = true;
     const carica = async () => {
       if (daSalvare.current) return; // non sovrascrivere modifiche non ancora salvate
@@ -105,6 +113,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const attivo = membri.find((m) => m.id === attivoId) ?? membri[0];
   const d = attivo.dati;
   const esito = attivo.esito;
+  const riep = riepilogoFabbisogno(d);
   const salvaChiave = () => {
     const v = chiave.trim(); if (!v) return;
     scrivi(CHIAVE, v);
@@ -119,12 +128,28 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     try {
       const res = await fetch("/api/estrai", { method: "POST", headers: intestazioni(), body: JSON.stringify({ testo: d.ingredienti }) });
       const dati = await res.json();
+      if (res.ok) registra(dati.consumi);
       if (res.ok && dati.ingredienti?.length) agg("ingredienti", dati.ingredienti.join(", "));
       else setErrore(dati.errore || "Non ho trovato alimenti nel testo.");
     } catch { setErrore("Connessione non riuscita."); }
     finally { setLavoro(null); inCorso.current = false; }
   }
-  const intestazioni = (): Record<string, string> => (chiave.trim() ? { "x-chiave-ia": chiave.trim() } : {});
+  const cambiaScelte = (x: Scelte) => { setScelte(x); scrivi(MODELLI, JSON.stringify(x)); };
+  /** Somma i consumi di una risposta al registro del dispositivo (per compito e modello). */
+  const registra = (c?: Consumi) => {
+    if (!c) return;
+    setRegistro((prec) => {
+      const nuovo = { ...prec };
+      for (const [compito, u] of Object.entries(c)) if (u) { const k = `${compito}|${u.modello}`; nuovo[k] = sommaConsumo(nuovo[k], u); }
+      scrivi(CONSUMI, JSON.stringify(nuovo));
+      return nuovo;
+    });
+  };
+  const azzeraConsumi = () => { setRegistro({}); scrivi(CONSUMI, null); };
+  const intestazioni = (): Record<string, string> => ({
+    ...(chiave.trim() ? { "x-chiave-ia": chiave.trim() } : {}),
+    ...(Object.keys(scelte).length ? { "x-modelli": JSON.stringify(scelte) } : {}),
+  });
 
   const modifica = (id: string, f: (m: Membro) => Membro) => setMembri((p) => p.map((m) => (m.id === id ? f(m) : m)));
   const agg = <K extends keyof Dati>(campo: K, v: Dati[K]) => modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, [campo]: v } }));
@@ -150,6 +175,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       const res = await fetch("/api/piano", { method: "POST", headers: intestazioni(), body: JSON.stringify(corpo) });
       const dati = await res.json();
       if (!res.ok) { setErrore(`${m.nome}: ${dati.errore || "Errore"}`); return false; }
+      registra(dati.consumi);
       modifica(m.id, (x) => ({ ...x, esito: { ...dati, richiesta: corpo } }));
       return true;
     } catch { setErrore("Connessione non riuscita."); return false; }
@@ -174,6 +200,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         method: "POST", headers: intestazioni(), body: JSON.stringify({ richiesta: esito.richiesta, piano: esito.piano, giorno, pasto }),
       });
       const dati = await res.json();
+      if (res.ok) registra(dati.consumi);
       if (res.ok) modifica(attivo.id, (m) => ({ ...m, esito: { ...(m.esito as Esito), piano: dati.piano, avvisi: dati.avvisi, spesa: dati.spesa, consumo: sommaConsumo((m.esito as Esito).consumo, dati.consumo) } }));
       else setErrore(dati.errore || "Errore");
     } catch { setErrore("Connessione non riuscita."); }
@@ -230,6 +257,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           Puoi crearla su console.anthropic.com.</p>
       </fieldset>
 
+      <PannelloIA scelte={scelte} cambia={cambiaScelte} registro={registro} azzera={azzeraConsumi} />
+
       <fieldset><legend>Famiglia</legend>
         <div className="chips" role="tablist" aria-label="Persone">
           {membri.map((m) => (
@@ -259,6 +288,13 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             <label>Obiettivo <Scelta id="obi" valore={d.obiettivo} opzioni={OBIETTIVI} cambia={(v) => agg("obiettivo", v)} /></label>
           </div>
           <label>Calorie decise da te (vuoto = calcolo automatico) <input type="number" inputMode="numeric" value={d.kcal} onChange={(e) => agg("kcal", e.target.value)} /></label>
+          {riep ? (
+            <div className="scheda" aria-live="polite">
+              <b>Fabbisogno di {attivo.nome}: {riep.obiettivo.kcal.toLocaleString("it-IT")} kcal al giorno</b> {riep.automatico ? "(calcolate)" : "(scelte da te)"}
+              <div className="macro">Metabolismo basale {riep.basale.toLocaleString("it-IT")} kcal · Proteine {riep.obiettivo.proteineG} g · Carboidrati {riep.obiettivo.carboidratiG} g · Grassi {riep.obiettivo.grassiG} g</div>
+              {riep.limiteProteineG && <div className="macro">Limite di proteine per la tua condizione: {riep.limiteProteineG} g al giorno</div>}
+            </div>
+          ) : <p className="macro">Compila età, peso e altezza per vedere il fabbisogno.</p>}
         </fieldset>
         <fieldset><legend>Alimentazione</legend>
           <label>Tipo <Scelta id="ali" valore={d.alimentazione} opzioni={ALIMENTAZIONI} cambia={(v) => agg("alimentazione", v)} /></label>

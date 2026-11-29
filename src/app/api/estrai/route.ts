@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { modello, scelteDaIntestazione } from "@/lib/modelli";
 import { ChiaveMancante, ChiaveNonValida, MAX_TESTO_ESTRAZIONE, RispostaTroncata, descriviAlimenti, estraiAlimenti } from "@/lib/ia";
 
 const corpoSchema = z.object({ testo: z.string().trim().min(1).max(MAX_TESTO_ESTRAZIONE) });
@@ -10,8 +11,12 @@ export async function POST(req: Request) {
   const parsed = corpoSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ errore: `Scrivi da 1 a ${MAX_TESTO_ESTRAZIONE} caratteri.` }, { status: 400 });
   try {
-    const { alimenti, uso } = await estraiAlimenti(parsed.data.testo, req.headers.get("x-chiave-ia") ?? "");
-    return NextResponse.json({ alimenti, ingredienti: descriviAlimenti(alimenti), consumo: uso });
+    const scelte = scelteDaIntestazione(req.headers.get("x-modelli"));
+    const { alimenti, uso } = await estraiAlimenti(parsed.data.testo, req.headers.get("x-chiave-ia") ?? "", scelte);
+    return NextResponse.json({
+      alimenti, ingredienti: descriviAlimenti(alimenti), consumo: uso,
+      consumi: { estrazione: { ...uso, modello: modello("estrazione", process.env, scelte) } },
+    });
   } catch (e) {
     if (e instanceof ChiaveMancante)
       return NextResponse.json({ errore: "Inserisci la tua chiave IA nelle impostazioni dell'app." }, { status: 401 });

@@ -13,7 +13,7 @@ const pasto = (tipo: string) => ({ tipo, nome: "Piatto", ingredienti: [{ nome: "
 const piano = { giorni: [{ nome: "Lunedì", pasti: [pasto("colazione"), pasto("pranzo"), pasto("cena")] }] };
 const ok = (testo: string) => ({ content: [{ type: "text", text: testo }], stop_reason: "end_turn", usage: { input_tokens: 1000, output_tokens: 200 } });
 const profilo = { sesso: "uomo", eta: 40, pesoKg: 80, altezzaCm: 180, attivita: "moderata", obiettivo: "mantenere" };
-const chiama = (corpo: object, chiave = "sk-x") => POST(new Request("http://x/api/piano", { method: "POST", headers: { "x-chiave-ia": chiave }, body: JSON.stringify(corpo) }));
+const chiama = (corpo: object, chiave = "sk-x", modelli?: object) => POST(new Request("http://x/api/piano", { method: "POST", headers: { "x-chiave-ia": chiave, ...(modelli ? { "x-modelli": JSON.stringify(modelli) } : {}) }, body: JSON.stringify(corpo) }));
 const modelliUsati = () => crea.mock.calls.map((c) => c[0].model as string);
 
 beforeEach(() => {
@@ -95,6 +95,27 @@ describe("API piano", () => {
       { ...base, frequenze: Array(31).fill({ alimento: "pesce", volteSettimana: 1 }) },
     ]) expect((await chiama(corpo)).status).toBe(400);
     expect(crea).not.toHaveBeenCalled();
+  });
+
+  it("usa il modello scelto dall'utente e ignora i nomi non ammessi", async () => {
+    await chiama({ ...base, patologie: [] }, "sk-x", { piano: "claude-haiku-5-5" });
+    expect(modelliUsati().every((m) => m === "claude-haiku-5-5")).toBe(true);
+    crea.mockClear();
+    await chiama({ ...base, patologie: [] }, "sk-x", { piano: "modello-inventato" });
+    expect(modelliUsati().every((m) => m === "claude-sonnet-5-5")).toBe(true);
+  });
+
+  it("la revisione si può spegnere dal pannello", async () => {
+    const res = await chiama({ ...base, patologie: ["diabete", "ipertensione"] }, "sk-x", { revisione: "off" });
+    expect(res.status).toBe(200);
+    expect(modelliUsati()).not.toContain("claude-opus-5-5");
+  });
+
+  it("riporta i consumi per compito e modello, per il pannello", async () => {
+    const dati = await (await chiama({ ...base, patologie: ["diabete", "ipertensione"] }, "sk-x", { revisione: "claude-sonnet-5-5" })).json();
+    expect(dati.consumi.revisione).toEqual({ input: 1000, output: 200, modello: "claude-sonnet-5-5" });
+    expect(dati.consumi.piano.modello).toBe("claude-sonnet-5-5");
+    expect(dati.consumi.piano.input + dati.consumi.revisione.input).toBe(dati.consumo.input);
   });
 
   it("senza chiave risponde 401 e non chiama l'IA", async () => {
