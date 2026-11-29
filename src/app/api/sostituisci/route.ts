@@ -8,7 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { modello, scelteDaIntestazione } from "@/lib/modelli";
 import { listaSpesa, sostituisciPastoNelPiano } from "@/lib/spesa";
 import { frequenzeRispettate, giorniAttesi, pastoHa } from "@/lib/frequenze";
-import { valutaPasto } from "@/lib/qualita";
+import { alimentiDelPasto, alimentiRipetuti, valutaPasto } from "@/lib/qualita";
 import { sommaConsumo, type Consumo } from "@/lib/modelli";
 
 const corpoSchema = z.object({
@@ -35,17 +35,23 @@ export async function POST(req: Request) {
           return giorniAttesi(f.volteSettimana, r.giorni) === 0 || !pastoHa(vecchio, c) ? `NON deve contenere "${f.alimento}"` : `DEVE contenere "${f.alimento}"`;
         }).join("; ") + "."
       : "";
+    // Mai lo stesso alimento due volte nello stesso giorno (nel limite del possibile): l'IA conosce cosa c'è già negli altri pasti.
+    const giaNelGiorno = [...new Set(piano.giorni[giorno].pasti.filter((_, i) => i !== pasto).flatMap((p) => [...alimentiDelPasto(p)]))];
+    const nonRipetere = giaNelGiorno.length ? `Nello stesso giorno ci sono già questi alimenti, non ripeterli: ${giaNelGiorno.join(", ")}.` : "";
     let uso: Consumo = { input: 0, output: 0 }, nuovo: Awaited<ReturnType<typeof sostituisciPasto>>["pasto"] | null = null;
     let aggiornato = piano;
     let evita = "";
     for (let t = 0; t < 3 && !nuovo; t++) {
-      const x = await sostituisciPasto(r, obiettivo, vecchio, piano.giorni[giorno].nome, chiave ?? "", scelte, `${vincoli} ${evita}`.trim());
+      const x = await sostituisciPasto(r, obiettivo, vecchio, piano.giorni[giorno].nome, chiave ?? "", scelte, `${vincoli} ${nonRipetere} ${evita}`.replace(/\s+/g, " ").trim());
       uso = sommaConsumo(uso, x.uso);
       const prova = sostituisciPastoNelPiano(piano, giorno, pasto, x.pasto);
       // Si accetta se l'obbligo regge; o se il piano non lo rispettava già prima (per esempio per una modifica dell'utente).
       const regge = !obbligo || frequenzeRispettate(prova, r.frequenze, r.giorni) || !frequenzeRispettate(piano, r.frequenze, r.giorni);
       // Il piatto deve anche essere sensato (una sola fonte proteica, nome veritiero...): altrimenti si chiede di nuovo, e all'ultimo tentativo si accetta con l'avviso.
-      const difetti = valutaPasto(x.pasto, piano.giorni[giorno].nome).filter((a) => a.gravita !== "info").map((a) => a.testo);
+      const difetti = [
+        ...valutaPasto(x.pasto, piano.giorni[giorno].nome).filter((a) => a.gravita !== "info").map((a) => a.testo),
+        ...alimentiRipetuti(prova.giorni[giorno]).filter((a) => a.proteico).map((a) => `«${a.alimento}» è già in un altro pasto dello stesso giorno`),
+      ];
       if (regge && (difetti.length === 0 || t === 2)) { nuovo = x.pasto; aggiornato = prova; }
       else if (difetti.length) evita = `Il piatto proposto aveva questi problemi, evitali: ${difetti.join("; ")}.`;
     }

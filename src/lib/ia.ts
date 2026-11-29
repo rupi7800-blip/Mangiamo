@@ -32,6 +32,7 @@ const REGOLE_QUALITA = `Regole di qualità, da rispettare sempre:
 - Colazione, spuntino e merenda leggeri: frutta, yogurt, latte o alternative vegetali, cereali integrali, frutta secca, pane.
 - Porzioni realistiche in grammi (per esempio 150 g di pesce o carne, 70-90 g di pasta o riso a crudo, 200 g di verdure). Da 3 a 7 ingredienti per piatto, condimenti compresi.
 - Varietà: non ripetere lo stesso piatto più di 2 volte nella settimana e alterna le fonti proteiche.
+- Mai lo stesso alimento in due pasti dello stesso giorno, per quanto possibile (per esempio pollo a pranzo e a cena, uova a colazione e a pranzo, lo stesso legume o lo stesso pesce): cambia fonte proteica tra un pasto e l'altro e scegli carboidrati e verdure diversi. Olio, sale, spezie e limone non contano.
 - Rispetta alimentazione, condizioni di salute, ingredienti disponibili e frequenze indicate. Non aggiungere o togliere ingredienti a un piatto per rispettare una regola: scegli un piatto adatto.`;
 
 const FORMATO_PASTO = `{"tipo":"pranzo","nome":"Branzino al forno con patate e fagiolini","ingredienti":[{"nome":"branzino","grammi":150,"categoria":"pesce"}],"kcal":0,"proteine":0,"carboidrati":0,"grassi":0,"minuti":0,"costoEuro":0}`;

@@ -53,6 +53,51 @@ export function valutaPasto(p: Pasto, giorno: string): Rilievo[] {
   return r;
 }
 
+type Giorno = Piano["giorni"][0];
+
+/** Condimenti e aromi: ripeterli nello stesso giorno non conta (olio, sale, spezie, limone…). */
+const CONDIMENTI = ["olio", "sale", "pepe", "spezie", "spezi", "erbe", "aromi", "aceto", "limone", "succo", "aglio", "cipolla", "prezzemolo", "basilico", "origano", "rosmarino", "salvia", "curcuma", "zenzero", "brodo", "acqua", "peperoncino", "miele", "zucchero"];
+/** Nome normalizzato dell'alimento di un ingrediente; null per i condimenti. */
+export const chiaveAlimento = (i: Pasto["ingredienti"][0]): string | null => {
+  const nome = i.nome.trim().toLowerCase();
+  if (!nome || normalizzaCategoria(i.categoria) === "olio" || CONDIMENTI.includes(nome.split(/\s+/)[0])) return null;
+  return nome === "uovo" ? "uova" : nome;
+};
+export const alimentiDelPasto = (p: Pasto): Set<string> => new Set(p.ingredienti.map(chiaveAlimento).filter((x): x is string => !!x));
+/** Quanti alimenti (non condimenti) un piatto ha in comune con altri pasti. */
+export const alimentiInComune = (p: Pasto, altri: Pasto[]): number => {
+  const mio = alimentiDelPasto(p);
+  const loro = new Set(altri.flatMap((x) => [...alimentiDelPasto(x)]));
+  return [...mio].filter((a) => loro.has(a)).length;
+};
+
+/** Quanti alimenti proteici (carne, pesce, uova, legumi) un piatto ha in comune con altri pasti. */
+export const proteineInComune = (p: Pasto, altri: Pasto[]): number => {
+  const proteine = (x: Pasto) => new Set(x.ingredienti.filter((i) => (FONTI_PROTEICHE as readonly string[]).includes(normalizzaCategoria(i.categoria) ?? "")).map(chiaveAlimento).filter((a): a is string => !!a));
+  const loro = new Set(altri.flatMap((x) => [...proteine(x)]));
+  return [...proteine(p)].filter((a) => loro.has(a)).length;
+};
+
+/**
+ * Alimenti uguali in più pasti dello stesso giorno (condimenti e pasti scritti dall'utente esclusi).
+ * `proteico`: carne, pesce, uova o legumi, i più importanti da non ripetere.
+ */
+export function alimentiRipetuti(g: Giorno): { alimento: string; pasti: string[]; proteico: boolean }[] {
+  const mappa = new Map<string, { pasti: Set<number>; proteico: boolean }>();
+  g.pasti.forEach((p, idx) => {
+    if (p.manuale) return;
+    for (const ing of p.ingredienti) {
+      const a = chiaveAlimento(ing);
+      if (!a) continue;
+      const v = mappa.get(a) ?? { pasti: new Set<number>(), proteico: false };
+      v.pasti.add(idx);
+      if ((FONTI_PROTEICHE as readonly string[]).includes(normalizzaCategoria(ing.categoria) ?? "")) v.proteico = true;
+      mappa.set(a, v);
+    }
+  });
+  return [...mappa].filter(([, v]) => v.pasti.size > 1).map(([alimento, v]) => ({ alimento, pasti: [...v.pasti].map((i) => g.pasti[i].tipo), proteico: v.proteico }));
+}
+
 const VIETATI: Record<string, string[]> = { vegetariana: ["carne", "pesce"], vegana: ["carne", "pesce", "uova", "latticini"] };
 
 /** Controlli di qualità sull'intero piano: piatti, dieta, calorie di ogni giorno, ripetizioni. */
@@ -70,10 +115,14 @@ export function valutaQualita(piano: Piano, o: { alimentazione: string; kcalGior
       const k = p.nome.trim().toLowerCase();
       nomi.set(k, (nomi.get(k) ?? 0) + 1);
     }
+    for (const x of alimentiRipetuti(g).filter((y) => y.proteico))
+      r.push({ gravita: "attenzione", testo: `${g.nome}: «${x.alimento}» compare in più pasti dello stesso giorno (${x.pasti.join(", ")}): meglio alimenti diversi.` });
     const kcal = g.pasti.reduce((a, p) => a + p.kcal, 0);
     if (o.kcalGiorno > 0 && Math.abs(kcal - o.kcalGiorno) / o.kcalGiorno > 0.25)
       r.push({ gravita: "attenzione", testo: `${g.nome}: ${Math.round(kcal)} kcal contro circa ${Math.round(o.kcalGiorno)} previste.` });
   }
+  const altri = piano.giorni.flatMap((g) => alimentiRipetuti(g).filter((y) => !y.proteico).map((y) => `${g.nome} ${y.alimento}`));
+  if (altri.length) r.push({ gravita: "info", testo: `Alimenti ripetuti nello stesso giorno: ${altri.slice(0, 6).join("; ")}${altri.length > 6 ? "…" : ""}.` });
   for (const [nome, n] of nomi) if (n > 2) r.push({ gravita: "info", testo: `«${nome}» compare ${n} volte nel piano.` });
   return r;
 }

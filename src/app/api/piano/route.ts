@@ -8,6 +8,8 @@ import { casoComplesso, modello, scelteDaIntestazione, sommaConsumo, type Consum
 import { listaSpesa } from "@/lib/spesa";
 import { descriviObblighi, rispettaFrequenze } from "@/lib/frequenze";
 import { verificaGiorno } from "@/lib/giorno";
+import { alimentiRipetuti } from "@/lib/qualita";
+import { separaRipetizioni } from "@/lib/ripetizioni";
 
 const MAX_TENTATIVI = 3;
 export const NOTA = "Indicazioni generali, non sostituiscono il parere di medico o dietista.";
@@ -64,18 +66,24 @@ export async function POST(req: Request) {
         for (const d of g.giorniDaRifare) {
           const altri = piano.giorni.flatMap((x, i) => (i === d ? [] : x.pasti.map((p) => p.nome)));
           let problemi: string[] = [];
+          let candidato: (typeof piano.giorni)[number] | null = null, accettato = false;
           for (let t = 0; t < 2; t++) {
             try {
               const x = await rigeneraGiorno(r, obiettivo, piano.giorni[d].nome, g.vincoli[d], altri, problemi, chiave, scelte);
               consumo = sommaConsumo(consumo, x.uso); consumoPiano = sommaConsumo(consumoPiano, x.uso);
-              problemi = verificaGiorno(x.giorno, g.vincoli[d], r.pastiPerGiorno, obiettivo.kcal);
-              if (!problemi.length) { piano = { giorni: piano.giorni.map((y, i) => (i === d ? x.giorno : y)) }; break; }
+              const duri = verificaGiorno(x.giorno, g.vincoli[d], r.pastiPerGiorno, obiettivo.kcal);
+              // «Mai lo stesso alimento due volte nel giorno» vale nel limite del possibile: si riprova una volta, poi si accetta il giorno corretto negli altri aspetti.
+              const ripetuti = alimentiRipetuti(x.giorno).filter((y) => y.proteico).map((y) => `«${y.alimento}» compare in più pasti dello stesso giorno (${y.pasti.join(", ")}), usa alimenti diversi`);
+              problemi = [...duri, ...ripetuti];
+              if (!duri.length && (!ripetuti.length || t === 1)) { piano = { giorni: piano.giorni.map((y, i) => (i === d ? x.giorno : y)) }; accettato = true; break; }
+              if (!duri.length) candidato = x.giorno;
             } catch (e) {
               if (e instanceof ChiaveMancante || e instanceof ChiaveNonValida || e instanceof Anthropic.AuthenticationError) throw e;
               if (e instanceof ErroreRisposta) { consumo = sommaConsumo(consumo, e.uso); consumoPiano = sommaConsumo(consumoPiano, e.uso); }
               problemi = ["la risposta non era utilizzabile"];
             }
           }
+          if (!accettato && candidato) { const c = candidato; piano = { giorni: piano.giorni.map((y, i) => (i === d ? c : y)) }; }
         }
         g = rispettaFrequenze(piano, r.frequenze, r.giorni);
       }
@@ -87,6 +95,15 @@ export async function POST(req: Request) {
       if (g.modificato || piano !== partenza) {
         piano = g.piano;
         avvisi = [...analizzaPiano(piano, r, obiettivo, limite), ...descriviObblighi(piano, r.frequenze, r.giorni).map((testo): Avviso => ({ gravita: "info", testo }))];
+      }
+    }
+
+    // Regola «mai lo stesso alimento due volte nello stesso giorno»: ciò che l'IA ha lasciato si corregge con piatti interi, senza rompere gli obblighi.
+    {
+      const s = separaRipetizioni(piano, r.frequenzeTassative ? r.frequenze : [], r.giorni);
+      if (s.modificato) {
+        piano = s.piano;
+        avvisi = [...analizzaPiano(piano, r, obiettivo, limite), ...(r.frequenzeTassative && r.frequenze.length ? descriviObblighi(piano, r.frequenze, r.giorni).map((testo): Avviso => ({ gravita: "info", testo })) : [])];
       }
     }
 

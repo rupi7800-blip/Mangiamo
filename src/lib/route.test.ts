@@ -101,10 +101,16 @@ describe("API piano", () => {
   });
 
   // Piano senza squilibri (così nessuna ripetizione dell'IA dipende da altro): 919 kcal a pasto, macro in linea con l'obiettivo.
+  // Alimenti diversi nello stesso giorno (regola «mai due volte lo stesso alimento»): colazione con yogurt, pranzo con pollo, cena con pesce o tacchino.
   const pastoBil = (tipo: string, pesce: boolean) => ({
-    ...pasto(tipo), nome: pesce ? "Branzino con patate e fagiolini" : `Pollo con riso e zucchine (${tipo})`, proteine: 41, carboidrati: 115, grassi: 33, kcal: 919, minuti: 20,
-    ingredienti: pesce ? [{ nome: "branzino", grammi: 150, categoria: "pesce" }, { nome: "patate", grammi: 250, categoria: "tuberi" }, { nome: "fagiolini", grammi: 200, categoria: "verdura" }]
-      : [{ nome: "pollo", grammi: 150, categoria: "carne" }, { nome: "riso", grammi: 80, categoria: "cereali" }, { nome: "zucchine", grammi: 200, categoria: "verdura" }],
+    ...pasto(tipo), proteine: 41, carboidrati: 115, grassi: 33, kcal: 919, minuti: 20,
+    ...(tipo === "colazione"
+      ? { nome: "Yogurt greco con avena", ingredienti: [{ nome: "yogurt greco", grammi: 150, categoria: "latticini" }, { nome: "avena", grammi: 40, categoria: "cereali" }] }
+      : tipo === "pranzo"
+        ? { nome: "Pollo con riso e zucchine", ingredienti: [{ nome: "pollo", grammi: 150, categoria: "carne" }, { nome: "riso", grammi: 80, categoria: "cereali" }, { nome: "zucchine", grammi: 200, categoria: "verdura" }] }
+        : pesce
+          ? { nome: "Branzino con patate e fagiolini", ingredienti: [{ nome: "branzino", grammi: 150, categoria: "pesce" }, { nome: "patate", grammi: 250, categoria: "tuberi" }, { nome: "fagiolini", grammi: 200, categoria: "verdura" }] }
+          : { nome: "Tacchino con farro e spinaci", ingredienti: [{ nome: "tacchino", grammi: 150, categoria: "carne" }, { nome: "farro", grammi: 80, categoria: "cereali" }, { nome: "spinaci", grammi: 200, categoria: "verdura" }] }),
   });
   const bilanciato = (giorniConPesce: number[]) => ({
     giorni: GIORNI.map((nome, i) => ({ nome, pasti: ["colazione", "pranzo", "cena"].map((tipo) => (tipo === "cena" ? pastoBil(tipo, giorniConPesce.includes(i)) : { ...pastoBil(tipo, false), nome: `${tipo} ${nome}` })) })),
@@ -137,7 +143,7 @@ describe("API piano", () => {
     // nessun piatto alterato: ogni cena è quella con il pesce o quella con il pollo, intera
     for (const g of dati.piano.giorni) {
       const cena = g.pasti.find((p: { tipo: string }) => p.tipo === "cena");
-      expect(["Branzino con patate e fagiolini", "Pollo con riso e zucchine (cena)"]).toContain(cena.nome);
+      expect(["Branzino con patate e fagiolini", "Tacchino con farro e spinaci"]).toContain(cena.nome);
       expect(cena.ingredienti).toHaveLength(3);
     }
   });
