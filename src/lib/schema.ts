@@ -59,7 +59,7 @@ export const pastoSchema = z.object({
   grassi: z.number(),
   minuti: z.number(),
   costoEuro: z.number(),
-  procedimento: z.string().max(2000),
+  procedimento: z.string().max(2000).default(""), // note facoltative: i piani non contengono ricette
   manuale: z.boolean().optional(), // scritto o modificato dall'utente
 });
 export const pianoSchema = z.object({

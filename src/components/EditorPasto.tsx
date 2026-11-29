@@ -78,9 +78,9 @@ export default function EditorPasto({ iniziale, nuovo, tipoModificabile, salva, 
         </div>
       </fieldset>
 
-      <label>Come si prepara
-        <textarea rows={4} value={c.procedimento} maxLength={LIMITI.procedimento} onChange={(e) => agg("procedimento", e.target.value)}
-          placeholder="Scrivi i passaggi: tagliare, cuocere, condire…" />
+      <label>Note (facoltative)
+        <textarea rows={2} value={c.procedimento} maxLength={LIMITI.procedimento} onChange={(e) => agg("procedimento", e.target.value)}
+          placeholder="es. senza sale, porzione piccola" />
         <Err k="procedimento" />
       </label>
 

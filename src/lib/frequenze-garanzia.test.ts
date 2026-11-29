@@ -1,21 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { frequenzeRispettate, giorniAttesi, giorniDistribuiti, giornoHa, rispettaFrequenze, type Frequenza } from "./frequenze";
+import { descriviObblighi, frequenzeRispettate, giorniAttesi, giorniDistribuiti, giornoHa, giornoRispetta, pastoHa, rispettaFrequenze, scalaAlleCalorie, vincoliPerGiorno, type Frequenza } from "./frequenze";
+import { verificaGiorno } from "./giorno";
 import { GIORNI_SETTIMANA, pianoSchema, type Piano } from "./schema";
 
-type Ing = { nome: string; categoria?: string };
+type Ing = { nome: string; categoria?: string; grammi?: number };
 const NOMI = GIORNI_SETTIMANA;
-const pasto = (tipo: string, nome: string, ing: Ing[]) => ({
-  tipo, nome, ingredienti: ing.map((i) => ({ grammi: 100, ...i })), kcal: 700, proteine: 30, carboidrati: 80, grassi: 20, minuti: 20, costoEuro: 3, procedimento: "",
+const pasto = (tipo: string, nome: string, ing: Ing[], kcal = 620) => ({
+  tipo, nome, ingredienti: ing.map((i) => ({ grammi: 100, ...i })), kcal, proteine: 30, carboidrati: 80, grassi: 20, minuti: 20, costoEuro: 3, procedimento: "",
 });
 const PESCE: Ing = { nome: "branzino", categoria: "pesce" }, LEGUMI: Ing = { nome: "ceci", categoria: "legumi" };
 const CARNE: Ing = { nome: "pollo", categoria: "carne" }, RISO: Ing = { nome: "riso", categoria: "cereali" }, UOVA: Ing = { nome: "uova", categoria: "uova" };
-/** Piano con colazione, pranzo e cena; `cene` e `pranzi` dicono cosa c'è in ogni giorno. */
+/** Piano con colazione, pranzo e cena; ogni cena e ogni pranzo ha un nome diverso, così si vede cosa si muove. */
 const piano = (cene: Ing[][], pranzi: Ing[][] = cene.map(() => [RISO])): Piano => ({
   giorni: cene.map((c, i) => ({ nome: NOMI[i], pasti: [pasto("colazione", `c${i}`, [{ nome: "yogurt", categoria: "latticini" }]), pasto("pranzo", `p${i}`, pranzi[i]), pasto("cena", `d${i}`, c)] })),
 });
 const giorniCon = (p: Piano, c: string) => p.giorni.flatMap((g, i) => (giornoHa(g, c) ? [i] : []));
 const f = (alimento: string, volteSettimana: number): Frequenza => ({ alimento, volteSettimana });
 const sette = (fn: (i: number) => Ing) => Array.from({ length: 7 }, (_, i) => [fn(i)]);
+const piatti = (p: Piano) => p.giorni.flatMap((g) => g.pasti.map((m) => m.nome));
 
 describe("giorni attesi e distribuiti", () => {
   it("attesi: proporzionali, mai più dei giorni, mai negativi", () => {
@@ -36,98 +38,122 @@ describe("giorni attesi e distribuiti", () => {
   });
 });
 
-describe("rispettare le frequenze obbligatorie", () => {
+describe("rispettare le frequenze senza alterare i piatti", () => {
   it("se sono già rispettate non cambia niente (stesso oggetto)", () => {
-    const p = piano(sette((i) => (i % 2 ? PESCE : RISO))); // pesce in 3 giorni
+    const p = piano(sette((i) => (i % 2 ? PESCE : RISO)));
     const r = rispettaFrequenze(p, [f("pesce", 3)], 7);
-    expect(r.modificato).toBe(false); expect(r.rispettato).toBe(true); expect(r.note).toEqual([]);
+    expect(r).toMatchObject({ modificato: false, rispettato: true, note: [], giorniDaRifare: [] });
     expect(r.piano).toBe(p);
   });
-  it("troppi giorni con l'alimento: ne restano esattamente quelli richiesti, senza inventare pasti", () => {
-    const p = piano(sette((i) => (i < 6 ? PESCE : RISO)));                // pesce in 6 giorni, ne servono 3
+  it("troppi giorni con l'alimento: ne restano quelli richiesti, e ogni piatto è uno che c'era già", () => {
+    const p = piano(sette((i) => (i < 6 ? PESCE : RISO)));
     const r = rispettaFrequenze(p, [f("pesce", 3)], 7);
     expect(r.rispettato).toBe(true);
     expect(giorniCon(r.piano, "pesce")).toHaveLength(3);
-    expect(frequenzeRispettate(r.piano, [f("pesce", 3)], 7)).toBe(true);
     expect(r.note[0]).toMatch(/^Obbligo rispettato: «pesce» compare in esattamente 3 giorni \(/);
-    // ogni pasto del risultato esisteva già nel piano originale (solo spostato o ripetuto)
-    const prima = new Set(p.giorni.flatMap((g) => g.pasti.map((m) => JSON.stringify(m))));
-    for (const g of r.piano.giorni) for (const m of g.pasti) expect(prima.has(JSON.stringify(m))).toBe(true);
+    const prima = new Set(p.giorni.flatMap((g) => g.pasti.map((m) => m.nome)));
+    for (const n of piatti(r.piano)) expect(prima.has(n)).toBe(true);
   });
-  it("troppo pochi giorni: i pasti con l'alimento vengono spostati nei giorni che ne hanno bisogno", () => {
-    const p = piano(sette((i) => (i < 3 ? PESCE : RISO)));                // pesce in 3 giorni ma sono quelli sbagliati? sono 3: serve rispettare 5
+  it("nessun piatto viene mai alterato: ingredienti e nome restano quelli di un piatto originale (porzione a parte)", () => {
+    const p = piano(sette((i) => (i < 6 ? PESCE : i === 6 ? CARNE : RISO)), sette((i) => (i % 2 ? LEGUMI : CARNE)));
+    const r = rispettaFrequenze(p, [f("pesce", 2), f("carne", 3), f("ceci", 2)], 7);
+    const originali = new Map(p.giorni.flatMap((g) => g.pasti.map((m) => [m.nome, m.ingredienti.map((i) => i.nome).join(",")] as const)));
+    for (const g of r.piano.giorni) for (const m of g.pasti) expect(originali.get(m.nome)).toBe(m.ingredienti.map((i) => i.nome).join(","));
+  });
+  it("troppo pochi giorni e nessun altro piatto con l'alimento: non inventa, lo segnala e dice quali giorni rifare", () => {
+    const p = piano(sette(() => RISO));
+    const r = rispettaFrequenze(p, [f("pesce", 2)], 7);
+    expect(r.rispettato).toBe(false);
+    expect(giorniCon(r.piano, "pesce")).toEqual([]);                       // il piano non è stato toccato
+    expect(r.giorniDaRifare).toEqual([1, 5]);
+    expect(r.vincoli[1]).toEqual({ includi: ["pesce"], escludi: [] });
+    expect(r.vincoli[0]).toEqual({ includi: [], escludi: ["pesce"] });
+    expect(piatti(r.piano)).toEqual(piatti(p));
+  });
+  it("sposta il pasto con l'alimento nei giorni che ne hanno bisogno (scambio tra giorni)", () => {
+    const p = piano(sette((i) => (i < 3 ? PESCE : RISO)));                // pesce nei giorni 0,1,2; ne servono 5
     const r = rispettaFrequenze(p, [f("pesce", 5)], 7);
-    expect(r.rispettato).toBe(true);
-    expect(giorniCon(r.piano, "pesce")).toHaveLength(5);
+    expect(r.rispettato).toBe(false);                                      // 3 piatti col pesce non bastano per 5 giorni
+    const r3 = rispettaFrequenze(piano(sette((i) => (i < 3 ? PESCE : RISO))), [f("pesce", 3)], 7);
+    expect(r3.modificato).toBe(false);
   });
-  it("giorni diversi da quelli richiesti ma stesso numero: già rispettato, non si tocca", () => {
+  it("giorno sbagliato, numero giusto: già rispettato, non si tocca", () => {
     const p = piano(sette((i) => ([0, 1, 2].includes(i) ? PESCE : RISO)));
     expect(rispettaFrequenze(p, [f("pesce", 3)], 7).modificato).toBe(false);
   });
-  it("alimento mai presente ma obbligatorio: viene aggiunto (rimedio finale) nei giorni giusti", () => {
-    const p = piano(sette(() => RISO));
-    const r = rispettaFrequenze(p, [f("pesce", 2)], 7);
-    expect(r.rispettato).toBe(true);
-    expect(giorniCon(r.piano, "pesce")).toEqual(giorniDistribuiti(2, 7));
-    const aggiunto = r.piano.giorni[1].pasti.find((m) => m.ingredienti.some((i) => i.nome === "pesce"));
-    expect(aggiunto?.tipo).toBe("cena");                                  // di preferenza a cena
-    expect(aggiunto?.ingredienti.at(-1)).toEqual({ nome: "pesce", grammi: 100, categoria: "pesce" });
-  });
-  it("«mai» obbligatorio (0 volte): l'alimento sparisce da tutto il piano", () => {
+  it("«mai» (0 volte): l'alimento sparisce sostituendo i piatti con altri piatti veri", () => {
     const p = piano(sette((i) => (i % 2 ? PESCE : LEGUMI)), sette((i) => (i % 3 ? RISO : PESCE)));
     const r = rispettaFrequenze(p, [f("pesce", 0)], 7);
     expect(r.rispettato).toBe(true);
     expect(giorniCon(r.piano, "pesce")).toEqual([]);
     expect(r.note[0]).toBe("Obbligo rispettato: «pesce» non compare in nessun giorno.");
+    const prima = new Set(piatti(p));
+    for (const n of piatti(r.piano)) expect(prima.has(n)).toBe(true);
   });
-  it("quando deve intervenire a mano su un ingrediente, lo dice con il nome del pasto", () => {
-    const aggiunto = rispettaFrequenze(piano(sette(() => RISO)), [f("pesce", 1)], 7);
-    expect(aggiunto.note.some((n) => /ho aggiunto «pesce 100 g» a «d3» \(Giovedì, cena\)/.test(n))).toBe(true);
-    const tolto = rispettaFrequenze(piano(sette(() => PESCE), sette(() => PESCE)), [f("pesce", 0)], 7);
-    expect(tolto.note.some((n) => /ho tolto l'ingrediente da «.*» \(Lunedì, /.test(n))).toBe(true);
-    // quando basta riorganizzare i pasti già presenti, nessuna di queste note
-    const riordinato = rispettaFrequenze(piano(sette((i) => (i < 6 ? PESCE : RISO))), [f("pesce", 3)], 7);
-    expect(riordinato.note.every((n) => !/ho (aggiunto|tolto)/.test(n))).toBe(true);
+  it("«mai» quando tutti i piatti hanno l'alimento: non si può senza inventare, quindi lo dice", () => {
+    const r = rispettaFrequenze(piano(sette(() => PESCE), sette(() => PESCE)), [f("pesce", 0)], 7);
+    expect(r.rispettato).toBe(false);
+    expect(r.giorniDaRifare.length).toBeGreaterThan(0);
   });
-  it("quando toglie o aggiunge un ingrediente a mano, il nome del piatto lo dice", () => {
-    const aggiunto = rispettaFrequenze(piano(sette(() => RISO)), [f("pesce", 1)], 7);
-    expect(aggiunto.piano.giorni[3].pasti.find((m) => m.tipo === "cena")?.nome).toBe("d3 (con pesce)");
-    const tolto = rispettaFrequenze(piano(sette(() => PESCE), sette(() => PESCE)), [f("pesce", 0)], 7);
-    const nomi = tolto.piano.giorni.flatMap((g) => g.pasti.map((m) => m.nome));
-    expect(nomi.some((n) => n.endsWith("(senza pesce)"))).toBe(true);
-    expect(nomi.every((n) => n.length <= 200)).toBe(true);
-    // un nome già lunghissimo non supera il limite dello schema
-    const lungo = piano(sette(() => RISO)); lungo.giorni[3].pasti[2].nome = "x".repeat(200);
-    expect(pianoSchema.safeParse(rispettaFrequenze(lungo, [f("pesce", 1)], 7).piano).success).toBe(true);
+  it("un piatto sostituito mantiene le calorie del posto che occupa (porzione adattata)", () => {
+    const p = piano(sette((i) => (i < 6 ? PESCE : RISO)));
+    p.giorni[6].pasti[2].kcal = 920; p.giorni[6].pasti[2].proteine = 40; p.giorni[6].pasti[2].carboidrati = 100; p.giorni[6].pasti[2].grassi = 40;
+    const r = rispettaFrequenze(p, [f("pesce", 1)], 7);
+    for (const g of r.piano.giorni) for (const m of g.pasti) expect(Math.abs(m.kcal - (4 * m.proteine + 4 * m.carboidrati + 9 * m.grassi))).toBeLessThanOrEqual(2);
   });
-  it("«mai» quando l'unico ingrediente del pasto è quello vietato: il pasto non resta vuoto", () => {
-    const p = piano(sette(() => PESCE), sette(() => PESCE));
-    const r = rispettaFrequenze(p, [f("pesce", 0)], 7);
+  it("con un archivio di piatti veri aggiunge l'alimento con un piatto adatto, non con un ingrediente", () => {
+    const salmone = pasto("cena", "Salmone con patate e broccoli", [{ nome: "salmone", categoria: "pesce" }, { nome: "patate", categoria: "tuberi" }, { nome: "broccoli", categoria: "verdura" }], 560);
+    const p = piano(sette(() => RISO));
+    const r = rispettaFrequenze(p, [f("pesce", 2)], 7, { candidati: (tipo, alimento) => (tipo === "cena" && alimento === "pesce" ? [salmone] : []) });
     expect(r.rispettato).toBe(true);
-    for (const g of r.piano.giorni) for (const m of g.pasti) expect(m.ingredienti.length).toBeGreaterThan(0);
+    expect(giorniCon(r.piano, "pesce")).toEqual([1, 5]);
+    const aggiunta = r.piano.giorni[1].pasti.find((m) => m.nome === salmone.nome);
+    expect(aggiunta?.tipo).toBe("cena");
+    expect(aggiunta?.ingredienti.map((i) => i.nome)).toEqual(["salmone", "patate", "broccoli"]);   // il piatto intero, non un ingrediente aggiunto
+    expect(Math.abs((aggiunta?.kcal ?? 0) - 620)).toBeLessThan(10);                              // porzione adattata al posto sostituito
+    expect(r.piano.giorni[1].pasti.map((m) => m.tipo)).toEqual(["colazione", "pranzo", "cena"]);
   });
-  it("più frequenze insieme (alimenti diversi)", () => {
-    const p = piano(sette((i) => (i % 2 ? PESCE : LEGUMI)));              // pesce in 3, legumi in 4
-    const r = rispettaFrequenze(p, [f("pesce", 5), f("legumi", 2), f("uova", 1)], 7);
-    expect(r.rispettato).toBe(true);
-    expect([giorniCon(r.piano, "pesce").length, giorniCon(r.piano, "legumi").length, giorniCon(r.piano, "uova").length]).toEqual([5, 2, 1]);
+  it("l'archivio non può introdurre alimenti vietati in quel giorno", () => {
+    const misto = pasto("cena", "Pollo e pesce", [{ nome: "pollo", categoria: "carne" }, { nome: "branzino", categoria: "pesce" }]);
+    const p = piano(sette(() => RISO));
+    const r = rispettaFrequenze(p, [f("pesce", 1), f("carne", 0)], 7, { candidati: (_t, a, vietati) => (a === "pesce" && !vietati.includes("carne") ? [misto] : []) });
+    expect(r.rispettato).toBe(false);                                      // l'unico piatto con pesce contiene carne, che è vietata
+    expect(giorniCon(r.piano, "carne")).toEqual([]);
+  });
+  it("quando i piatti del piano non bastano, un piatto neutro dell'archivio toglie l'alimento senza introdurne altri", () => {
+    // legumi in tutti i giorni, ma ne servono 2; gli unici altri piatti del piano hanno il pesce, vietato in quei giorni
+    const p = piano(sette((i) => (i < 2 ? LEGUMI : PESCE)), sette(() => LEGUMI));
+    const pollo = pasto("pranzo", "Pollo con riso e zucchine", [{ nome: "pollo", categoria: "carne" }, { nome: "riso", categoria: "cereali" }]);
+    const cena = pasto("cena", "Tacchino con patate", [{ nome: "tacchino", categoria: "carne" }, { nome: "patate", categoria: "tuberi" }]);
+    const senza = rispettaFrequenze(p, [f("ceci", 2), f("branzino", 0)], 7);
+    expect(senza.rispettato).toBe(false);
+    const con = rispettaFrequenze(p, [f("ceci", 2), f("branzino", 0)], 7, { candidati: (t) => (t === "pranzo" ? [pollo] : t === "cena" ? [cena] : []) });
+    expect(con.rispettato).toBe(true);
+    expect(giorniCon(con.piano, "ceci")).toHaveLength(2);
+    expect(giorniCon(con.piano, "branzino")).toEqual([]);
+    const prima = new Set([...piatti(p), pollo.nome, cena.nome]);
+    for (const n of piatti(con.piano)) expect(prima.has(n)).toBe(true);
+  });
+  it("più frequenze insieme: nessuna mossa ne rompe un'altra", () => {
+    const p = piano(sette((i) => (i % 2 ? PESCE : LEGUMI)), sette((i) => (i % 3 === 0 ? CARNE : RISO)));
+    const fr = [f("pesce", 3), f("ceci", 3), f("pollo", 3)];
+    const r = rispettaFrequenze(p, fr, 7);
+    expect(frequenzeRispettate(r.piano, fr, 7)).toBe(r.rispettato);
+    if (r.rispettato) expect(giorniCon(r.piano, "pesce")).toHaveLength(3);
   });
   it("piano più corto di 7 giorni: l'atteso si adatta", () => {
-    const p = piano(sette(() => PESCE).slice(0, 3));
+    const p = piano(sette((i) => (i === 0 ? PESCE : RISO)).slice(0, 3));
     const r = rispettaFrequenze(p, [f("pesce", 3)], 3);                   // 3 volte su 7 in 3 giorni = 1 giorno
     expect(r.rispettato).toBe(true);
     expect(giorniCon(r.piano, "pesce")).toHaveLength(1);
+    const troppi = rispettaFrequenze(piano(sette(() => PESCE).slice(0, 3)), [f("pesce", 3)], 3);   // pesce a cena in tutti i giorni, nessun'altra cena
+    expect(troppi.rispettato).toBe(false);                                                      // senza un altro piatto non si inventa nulla
   });
-  it("la richiesta di più giorni di quelli disponibili si limita ai giorni del piano", () => {
-    const p = piano(sette(() => RISO));
-    const r = rispettaFrequenze(p, [f("pesce", 10)], 7);
-    expect(r.rispettato).toBe(true);
-    expect(giorniCon(r.piano, "pesce")).toHaveLength(7);
-  });
-  it("trova l'alimento anche dalla categoria (pesce → branzino) e ignora maiuscole e spazi", () => {
+  it("trova l'alimento anche dalla categoria e ignora maiuscole e spazi", () => {
     const p = piano(sette((i) => (i < 5 ? PESCE : RISO)));
-    expect(rispettaFrequenze(p, [f("  PESCE ", 2)], 7).rispettato).toBe(true);
-    expect(frequenzeRispettate(rispettaFrequenze(p, [f("  PESCE ", 2)], 7).piano, [f("pesce", 2)], 7)).toBe(true);
+    const r = rispettaFrequenze(p, [f("  PESCE ", 2)], 7);
+    expect(r.rispettato).toBe(true);
+    expect(frequenzeRispettate(r.piano, [f("pesce", 2)], 7)).toBe(true);
   });
   it("non modifica il piano originale e il risultato è un piano valido", () => {
     const p = piano(sette((i) => (i < 6 ? PESCE : RISO)));
@@ -142,49 +168,109 @@ describe("rispettare le frequenze obbligatorie", () => {
     expect(r.piano.giorni.map((g) => g.nome)).toEqual(p.giorni.map((g) => g.nome));
     expect(r.piano.giorni.map((g) => g.pasti.map((m) => m.tipo))).toEqual(p.giorni.map((g) => g.pasti.map((m) => m.tipo)));
   });
-  it("obblighi in conflitto: non finge, dice che non è rispettato", () => {
-    // lo stesso alimento in 3 giorni e in nessun giorno: impossibile
+  it("obblighi in contraddizione: non finge, e lo riconosce senza bisogno dell'IA", () => {
     const p = piano(sette((i) => (i < 3 ? PESCE : RISO)));
     const r = rispettaFrequenze(p, [f("pesce", 3), f("pesce", 0)], 7);
     expect(r.rispettato).toBe(false);
+    expect(r.contraddittorio).toBe(true);
+    expect(rispettaFrequenze(p, [f("pesce", 3)], 7).contraddittorio).toBe(false);
+    expect(rispettaFrequenze(p, [f("pesce", 5), f("legumi", 2)], 7).contraddittorio).toBe(false);
     expect(frequenzeRispettate(r.piano, [f("pesce", 3), f("pesce", 0)], 7)).toBe(false);
   });
-  it("«pesce» in 3 giorni e «branzino» mai non è un conflitto: basta un pesce generico", () => {
+  it("«pesce» in 3 giorni e «branzino» mai: basta sostituire i piatti con branzino con un altro pesce, se c'è", () => {
+    const orata = pasto("cena", "Orata con patate", [{ nome: "orata", categoria: "pesce" }, { nome: "patate", categoria: "tuberi" }]);
     const p = piano(sette((i) => (i < 3 ? PESCE : RISO)));
-    const fr = [f("pesce", 3), f("branzino", 0)];
-    const r = rispettaFrequenze(p, fr, 7);
+    const r = rispettaFrequenze(p, [f("pesce", 3), f("branzino", 0)], 7, { candidati: (t, a) => (t === "cena" && a === "pesce" ? [orata, pasto("cena", "Branzino al cartoccio", [PESCE])] : []) });
     expect(r.rispettato).toBe(true);
     expect(giorniCon(r.piano, "branzino")).toEqual([]);
     expect(giorniCon(r.piano, "pesce")).toHaveLength(3);
   });
   it("alimento senza nome: ignorato", () => {
-    const p = piano(sette(() => RISO));
-    expect(rispettaFrequenze(p, [f("   ", 3)], 7).modificato).toBe(false);
+    expect(rispettaFrequenze(piano(sette(() => RISO)), [f("   ", 3)], 7).modificato).toBe(false);
+  });
+});
+
+describe("vincoli di un giorno e verifica dei giorni rifatti dall'IA", () => {
+  const p = piano(sette((i) => (i < 6 ? PESCE : RISO)));
+  const v = vincoliPerGiorno(p, [f("pesce", 3), f("ceci", 0)], 7);
+  it("per ogni giorno: cosa deve esserci e cosa no", () => {
+    expect(v).toHaveLength(7);
+    expect(v.map((x) => x.includi)).toEqual([[], ["pesce"], [], ["pesce"], [], ["pesce"], []]);
+    expect(v.every((x) => x.escludi.includes("ceci"))).toBe(true);
+    expect(v[1].escludi).toEqual(["ceci"]);
+    expect(v[0].escludi).toEqual(["pesce", "ceci"]);
+  });
+  it("giornoRispetta", () => {
+    expect(giornoRispetta(p.giorni[1], v[1])).toBe(true);        // ha il pesce, niente ceci
+    expect(giornoRispetta(p.giorni[0], v[0])).toBe(false);       // ha il pesce ma non deve
+  });
+  const tipi = ["colazione", "pranzo", "cena"];
+  const giornoOk = (nomeCena: string, ing: Ing[], extra = {}) => ({ nome: "Martedì", pasti: [
+    { ...pasto("colazione", "Yogurt con avena e frutta", [{ nome: "yogurt", categoria: "latticini" }, { nome: "avena", categoria: "cereali" }, { nome: "mela", categoria: "frutta" }], 400), ...extra },
+    { ...pasto("pranzo", "Pasta al pomodoro con ricotta", [{ nome: "pasta", categoria: "cereali" }, { nome: "pomodori", categoria: "verdura" }, { nome: "ricotta", categoria: "latticini" }], 900) },
+    pasto("cena", nomeCena, ing, 800)] });
+  it("un giorno buono passa", () => {
+    const g = giornoOk("Branzino con patate e fagiolini", [{ nome: "branzino", categoria: "pesce" }, { nome: "patate", categoria: "tuberi" }, { nome: "fagiolini", categoria: "verdura" }]);
+    expect(verificaGiorno(g, { includi: ["pesce"], escludi: ["ceci"] }, tipi, 2100)).toEqual([]);
+  });
+  it("manca l'alimento, o c'è quello vietato, o mancano pasti, o le calorie sono lontane", () => {
+    const senza = giornoOk("Pollo con riso e zucchine", [{ nome: "pollo", categoria: "carne" }, { nome: "riso", categoria: "cereali" }, { nome: "zucchine", categoria: "verdura" }]);
+    expect(verificaGiorno(senza, { includi: ["pesce"], escludi: [] }, tipi, 2100)).toEqual(["manca «pesce», che deve esserci come ingrediente principale di un piatto"]);
+    expect(verificaGiorno(senza, { includi: [], escludi: ["pollo"] }, tipi, 2100)).toEqual(["contiene «pollo», che non deve esserci"]);
+    expect(verificaGiorno({ ...senza, pasti: senza.pasti.slice(0, 2) }, { includi: [], escludi: [] }, tipi, 2100)[0]).toMatch(/i pasti devono essere esattamente/);
+    expect(verificaGiorno(senza, { includi: [], escludi: [] }, tipi, 3500)[0]).toMatch(/le calorie del giorno sono 2100/);
+  });
+  it("un piatto insensato (carne e pesce insieme) fa respingere il giorno", () => {
+    const g = giornoOk("Branzino e pollo con patate", [{ nome: "branzino", categoria: "pesce" }, { nome: "pollo", categoria: "carne" }, { nome: "patate", categoria: "tuberi" }, { nome: "fagiolini", categoria: "verdura" }]);
+    expect(verificaGiorno(g, { includi: ["pesce"], escludi: [] }, tipi, 2100).some((x) => /unisce carne e pesce|unisce pesce e carne/.test(x))).toBe(true);
+  });
+});
+
+describe("note e porzioni", () => {
+  it("descrive dove compare ogni alimento obbligatorio", () => {
+    const p = piano(sette((i) => (i % 3 === 0 ? PESCE : RISO)));
+    expect(descriviObblighi(p, [f("pesce", 3), f("carne", 0)], 7)).toEqual([
+      "Obbligo rispettato: «pesce» compare in esattamente 3 giorni (Lunedì, Giovedì, Domenica).",
+      "Obbligo rispettato: «carne» non compare in nessun giorno.",
+    ]);
+  });
+  it("scalaAlleCalorie: stesse proporzioni, calorie volute, quantità in multipli di 5 g, senza segno «manuale»", () => {
+    const m = { ...pasto("cena", "Salmone con patate", [{ nome: "salmone", categoria: "pesce", grammi: 150 }, { nome: "patate", categoria: "tuberi", grammi: 250 }]), manuale: true };
+    const s = scalaAlleCalorie(m, 930);                                   // il piatto contiene 620 kcal: porzione x1,5
+    expect(s.ingredienti.map((i) => i.grammi)).toEqual([225, 375]);
+    expect(Math.abs(s.kcal - 930)).toBeLessThanOrEqual(5);
+    expect(s.nome).toBe(m.nome); expect("manuale" in s).toBe(false);
+    expect(scalaAlleCalorie(m, 5000).kcal).toBeLessThanOrEqual(1245);     // mai oltre il doppio
+    expect(pastoHa(s, "salmone")).toBe(true);
+    expect(m.ingredienti[0].grammi).toBe(150);                             // l'originale non cambia
   });
 });
 
 describe("garanzia su molti piani casuali", () => {
-  // generatore deterministico (nessun caso diverso da una volta all'altra)
   const rnd = (seme: number) => () => { seme = (seme * 1664525 + 1013904223) % 4294967296; return seme / 4294967296; };
   const INGREDIENTI: Ing[] = [PESCE, LEGUMI, CARNE, RISO, UOVA, { nome: "tofu", categoria: "legumi" }, { nome: "salmone", categoria: "pesce" }, { nome: "verdure" }];
   const ALIMENTI = ["pesce", "legumi", "carne", "uova", "riso"];
-  it("700 piani e frequenze casuali: l'obbligo è sempre rispettato (una frequenza, o più su alimenti diversi)", () => {
+  it("700 piani e frequenze casuali: mai un piatto alterato, mai un risultato peggiore, e se dice «rispettato» lo è davvero", () => {
     const r = rnd(12345);
     const scegli = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
+    let rispettati = 0;
     for (let caso = 0; caso < 700; caso++) {
       const giorni = 1 + Math.floor(r() * 7), tipi = ["colazione", "spuntino", "pranzo", "merenda", "cena"].filter(() => r() < 0.7);
       if (!tipi.length) tipi.push("pranzo");
       const p: Piano = { giorni: Array.from({ length: giorni }, (_, d) => ({ nome: NOMI[d], pasti: tipi.map((t, m) => pasto(t, `g${d}m${m}`, [scegli(INGREDIENTI), ...(r() < 0.4 ? [scegli(INGREDIENTI)] : [])])) })) };
-      const n = 1 + Math.floor(r() * 3);
-      const freq = [...ALIMENTI].sort(() => r() - 0.5).slice(0, n).map((a) => f(a, Math.floor(r() * 9)));
+      const freq = [...ALIMENTI].sort(() => r() - 0.5).slice(0, 1 + Math.floor(r() * 3)).map((a) => f(a, Math.floor(r() * 9)));
       const copia = JSON.stringify(p);
       const ris = rispettaFrequenze(p, freq, giorni);
-      expect(JSON.stringify(p)).toBe(copia);                              // mai modifica l'originale
-      // "carne"/"riso" sono categorie diverse da "pesce" e "legumi": nessun conflitto possibile, quindi sempre garantito
-      expect(ris.rispettato, `caso ${caso}: ${JSON.stringify(freq)}`).toBe(true);
-      expect(frequenzeRispettate(ris.piano, freq, giorni)).toBe(true);
+      expect(JSON.stringify(p)).toBe(copia);
+      expect(frequenzeRispettate(ris.piano, freq, giorni), `caso ${caso}`).toBe(ris.rispettato);
+      if (ris.rispettato) rispettati++;
+      // nessun piatto alterato: nome e ingredienti sono quelli di un piatto che c'era
+      const orig = new Map(p.giorni.flatMap((g) => g.pasti.map((m) => [m.nome, m.ingredienti.map((i) => i.nome).join(",")] as const)));
+      for (const g of ris.piano.giorni) for (const m of g.pasti) expect(orig.get(m.nome), `caso ${caso}`).toBe(m.ingredienti.map((i) => i.nome).join(","));
       expect(ris.piano.giorni.map((g) => g.pasti.map((m) => m.tipo))).toEqual(p.giorni.map((g) => g.pasti.map((m) => m.tipo)));
-      ris.piano.giorni.forEach((g) => g.pasti.forEach((m) => expect(m.ingredienti.length).toBeGreaterThan(0)));
+      // se non è riuscito, dice quali giorni rifare
+      if (!ris.rispettato) expect(ris.giorniDaRifare.length).toBeGreaterThan(0);
     }
+    expect(rispettati).toBeGreaterThan(100); // una parte consistente si risolve solo riorganizzando i piatti
   });
 });

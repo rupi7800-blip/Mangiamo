@@ -44,16 +44,18 @@ function sezionePiano(p: PersonaEsportata, titolo: string): Sezione {
   for (const g of p.piano.giorni) {
     blocchi.push({ tipo: "par", testo: g.nome, grassetto: true });
     const somma = (f: (x: Piano["giorni"][0]["pasti"][0]) => number) => g.pasti.reduce((a, x) => a + f(x), 0);
+    // I piani non contengono ricette: la colonna delle note compare solo se l'utente ne ha scritte.
+    const conNote = p.piano.giorni.some((gg) => gg.pasti.some((x) => (x.procedimento ?? "").trim() !== ""));
     blocchi.push({
       tipo: "tabella",
-      intestazioni: ["Pasto", "Piatto", "Ingredienti", "kcal", "P (g)", "C (g)", "G (g)", "Min", "€", "Procedimento"],
-      larghezze: [1.3, 2.2, 3.4, 0.9, 0.8, 0.8, 0.8, 0.7, 0.9, 4.2],
+      intestazioni: ["Pasto", "Piatto", "Ingredienti", "kcal", "P (g)", "C (g)", "G (g)", "Min", "€", ...(conNote ? ["Note"] : [])],
+      larghezze: conNote ? [1.3, 2.2, 3.6, 0.9, 0.8, 0.8, 0.8, 0.7, 0.9, 3] : [1.4, 3, 4.6, 1, 0.9, 0.9, 0.9, 0.8, 1],
       righe: [
         ...g.pasti.map((x) => [
           x.tipo + (x.manuale ? " (tuo)" : ""), x.nome, x.ingredienti.map((i) => `${i.nome} ${quant(i.grammi)} g`).join(", "),
-          Math.round(x.kcal), quant(x.proteine), quant(x.carboidrati), quant(x.grassi), Math.round(x.minuti), Math.round(x.costoEuro * 100) / 100, x.procedimento,
+          Math.round(x.kcal), quant(x.proteine), quant(x.carboidrati), quant(x.grassi), Math.round(x.minuti), Math.round(x.costoEuro * 100) / 100, ...(conNote ? [x.procedimento ?? ""] : []),
         ]),
-        ["", "Totale del giorno", "", Math.round(somma((x) => x.kcal)), quant(somma((x) => x.proteine)), quant(somma((x) => x.carboidrati)), quant(somma((x) => x.grassi)), "", Math.round(somma((x) => x.costoEuro) * 100) / 100, ""],
+        ["", "Totale del giorno", "", Math.round(somma((x) => x.kcal)), quant(somma((x) => x.proteine)), quant(somma((x) => x.carboidrati)), quant(somma((x) => x.grassi)), "", Math.round(somma((x) => x.costoEuro) * 100) / 100, ...(conNote ? [""] : [])],
       ],
     });
   }

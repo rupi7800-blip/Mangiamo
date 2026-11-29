@@ -46,11 +46,11 @@ export function modello(compito: Compito, env: Record<string, string | undefined
   return specifico || vecchio || PREDEFINITI[compito];
 }
 
-export const MAX_TOKEN = { estrazione: 1024, revisione: 800, pasto: 1200 } as const;
+export const MAX_TOKEN = { estrazione: 1024, revisione: 800, pasto: 1200, giorno: 3000 } as const;
 
 /**
  * Limite di token in uscita per un piano: cresce con giorni e pasti richiesti.
- * Un pasto in JSON (6-8 ingredienti con categoria, valori, procedimento) occupa fino a circa 350 token.
+ * Un pasto in JSON (fino a 8 ingredienti con categoria, valori nutrizionali) occupa fino a circa 350 token.
  * È un tetto, non un costo: si pagano solo i token davvero generati. Il massimo resta sotto la soglia
  * (circa 21.000) oltre cui l'SDK richiede lo streaming.
  */
