@@ -6,10 +6,13 @@ import { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBI
 import { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto } from "./pasto-utente";
 import { descriviCosto, formattaEuro } from "./spesa";
 import { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi } from "./frequenze";
+import { alimentiRipetuti } from "./qualita";
+import { separaRipetizioni } from "./ripetizioni";
 
 (globalThis as unknown as { Mangiamo: unknown }).Mangiamo = {
   esporta: { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBITI, MIME },
   pasto: { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto },
   spesa: { descriviCosto, formattaEuro },
   frequenze: { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi },
+  ripetizioni: { alimentiRipetuti, separaRipetizioni },
 };

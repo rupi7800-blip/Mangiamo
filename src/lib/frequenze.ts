@@ -1,4 +1,5 @@
 import type { Piano } from "./schema";
+import { alimentiInComune } from "./qualita";
 
 /**
  * Frequenze obbligatorie: un alimento deve comparire in esattamente N giorni del piano.
@@ -283,7 +284,11 @@ function costruisciDaCapo(piano: Piano, frequenze: Frequenza[], giorni: number, 
   const alimentiDelGiorno: Set<number>[] = Array.from({ length: n }, () => new Set<number>());
   for (const [x, ri] of assegnati) alimentiDelGiorno[slot[x].d].add(ri);
   const usati = new Map<string, number>();
-  const piuNuovo = (lista: Pasto[]) => [...lista].sort((a, b) => (usati.get(a.nome) ?? 0) - (usati.get(b.nome) ?? 0))[0];
+  // si preferisce un piatto che non ripete alimenti già presenti negli altri pasti dello stesso giorno, poi quello meno usato
+  const piuNuovo = (lista: Pasto[], d: number, i: number) => {
+    const altri = nuovo.giorni[d].pasti.filter((_, j) => j !== i);
+    return [...lista].sort((a, b) => alimentiInComune(a, altri) - alimentiInComune(b, altri) || (usati.get(a.nome) ?? 0) - (usati.get(b.nome) ?? 0))[0];
+  };
   const metti = (d: number, i: number, dalla: Pasto) => {
     const attuale = piano.giorni[d].pasti[i];
     nuovo.giorni[d].pasti[i] = dalla.nome === attuale.nome ? clone(attuale) : scalaAlleCalorie(dalla, attuale.kcal);
@@ -294,7 +299,7 @@ function costruisciDaCapo(piano: Piano, frequenze: Frequenza[], giorni: number, 
     const ri = assegnati.get(x);
     if (ri !== undefined) {
       const pr = profilo(attuale);
-      metti(sl.d, sl.i, pr.length === 1 && pr[0] === ri ? attuale : piuNuovo(archivio(sl.tipo, ri)));
+      metti(sl.d, sl.i, pr.length === 1 && pr[0] === ri ? attuale : piuNuovo(archivio(sl.tipo, ri), sl.d, sl.i));
     }
   });
   for (let x = 0; x < slot.length; x++) {
@@ -304,7 +309,7 @@ function costruisciDaCapo(piano: Piano, frequenze: Frequenza[], giorni: number, 
     // un pasto libero senza alimenti obbligatori resta com'è (lo ha scelto l'IA); se ne contiene uno, ogni presenza è già contata altrove: si sostituisce con un piatto neutro
     if (pr.length === 0) { usati.set(attuale.nome, (usati.get(attuale.nome) ?? 0) + 1); continue; }
     const neutri = archivio(tipo, null);
-    if (neutri.length) metti(d, i, piuNuovo(neutri));
+    if (neutri.length) metti(d, i, piuNuovo(neutri, d, i));
     else if (!(leciti && èPrincipale(tipo))) return null;
   }
   return frequenzeRispettate(nuovo, frequenze, giorni) ? nuovo : null;
