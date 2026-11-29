@@ -11,6 +11,7 @@ export type Dati = {
   sesso: string; eta: string; peso: string; altezza: string; attivita: string; obiettivo: string;
   alimentazione: string; patologie: string[]; esigenze: string; kcal: string;
   pasti: string[]; giorni: string; minuti: string; budget: string; ingredienti: string; frequenze: string;
+  frequenzeTassative: boolean; // le frequenze devono essere rispettate (obbligo)
   prodotti: ProdottoSpesa[]; // prodotti aggiunti a mano alla lista della spesa
   riparto: RipartoTesto; // percentuali delle calorie per pasto scelte dall'utente (vuoto = quote di partenza)
 };
@@ -27,7 +28,7 @@ export type Membro = { id: string; nome: string; dati: Dati; esito: Esito | null
 export const DATI_INIZIALI: Dati = {
   sesso: "uomo", eta: "40", peso: "75", altezza: "175", attivita: "moderata", obiettivo: "mantenere",
   alimentazione: "mediterranea", patologie: [], esigenze: "", kcal: "",
-  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", prodotti: [], riparto: {},
+  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", frequenzeTassative: false, prodotti: [], riparto: {},
 };
 
 /** Identificativo UUID v4 (serve anche all'archivio online). */
@@ -58,6 +59,10 @@ export const budgetDi = (d: Dati): number | undefined => num(d.budget);
 
 /** Trasforma i campi del modulo nel corpo della richiesta per l'API. */
 export function costruisciCorpo(d: Dati) {
+  const frequenze = lista(d.frequenze).map((s) => {
+    const [alimento, volte] = s.split(":");
+    return { alimento: alimento.trim(), volteSettimana: Number(volte) || 1 };
+  });
   const pasti = TIPI_PASTO.filter((t) => d.pasti.includes(t));
   const riparto = ripartoValido(d.riparto, pasti);
   return {
@@ -67,10 +72,8 @@ export function costruisciCorpo(d: Dati) {
     kcalManuali: num(d.kcal), ingredienti: lista(d.ingredienti),
     giorni: giorniValidi(d.giorni), pastiPerGiorno: pasti, minutiPerPasto: num(d.minuti) ?? 30,
     budgetSettimanaleEuro: num(d.budget),
-    frequenze: lista(d.frequenze).map((s) => {
-      const [alimento, volte] = s.split(":");
-      return { alimento: alimento.trim(), volteSettimana: Number(volte) || 1 };
-    }),
+    frequenze,
+    ...(d.frequenzeTassative === true && frequenze.length > 0 ? { frequenzeTassative: true } : {}),
   };
 }
 

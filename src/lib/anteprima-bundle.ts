@@ -1,0 +1,13 @@
+/**
+ * Punto d'ingresso per l'anteprima (docs/index.html): raccoglie, senza altre dipendenze, il codice dell'app
+ * che l'anteprima riusa tale e quale: esportazione dei file e modifica dei pasti.
+ */
+import { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBITI, MIME } from "./esporta/index";
+import { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto } from "./pasto-utente";
+import { descriviCosto, formattaEuro } from "./spesa";
+
+(globalThis as unknown as { Mangiamo: unknown }).Mangiamo = {
+  esporta: { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBITI, MIME },
+  pasto: { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto },
+  spesa: { descriviCosto, formattaEuro },
+};

@@ -29,6 +29,9 @@ Non sostituisci medico o dietista. Rispondi SOLO con JSON valido e compatto (una
 "kcal":0,"proteine":0,"carboidrati":0,"grassi":0,"minuti":0,"costoEuro":0,"procedimento":"..."}]}]}
 "categoria" è il gruppo alimentare generico in minuscolo (pesce, carne, legumi, uova, latticini, cereali, verdura, frutta, frutta secca, olio...). Proteine, carboidrati e grassi sono in grammi per pasto. I numeri devono tornare: kcal = 4*proteine + 4*carboidrati + 9*grassi.`;
 
+/** In quanti giorni del piano deve comparire un alimento richiesto N volte a settimana (mai più dei giorni del piano). */
+export const giorniAttesi = (volteSettimana: number, giorni: number): number => Math.min(giorni, Math.round((volteSettimana * giorni) / 7));
+
 export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPrecedenti: Avviso[] = []): string {
   const righe = [
     `Alimentazione: ${r.alimentazione}. ${REGOLE_ALIMENTAZIONE[r.alimentazione]}`,
@@ -41,7 +44,13 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
     `Tempo massimo per pasto: ${r.minutiPerPasto} minuti.`,
     r.budgetSettimanaleEuro ? `Budget settimanale: ${r.budgetSettimanaleEuro} €.` : "",
     r.ingredienti.length ? `Ingredienti disponibili (usali in via prioritaria, puoi aggiungerne altri): ${r.ingredienti.join(", ")}.` : "",
-    ...r.frequenze.map((f) => `"${f.alimento}" deve comparire in ${f.volteSettimana} giorni a settimana.`),
+    ...r.frequenze.map((f) => {
+      if (!r.frequenzeTassative) return `"${f.alimento}" deve comparire in ${f.volteSettimana} giorni a settimana.`;
+      const n = giorniAttesi(f.volteSettimana, r.giorni);
+      return n === 0
+        ? `OBBLIGATORIO: "${f.alimento}" NON deve comparire mai nel piano (condizione non negoziabile).`
+        : `OBBLIGATORIO: "${f.alimento}" deve comparire in esattamente ${n} ${n === 1 ? "giorno" : "giorni"} su ${r.giorni} del piano, né di più né di meno (condizione non negoziabile).`;
+    }),
     avvisiPrecedenti.length
       ? `Il piano precedente aveva questi problemi, correggili:\n- ${avvisiPrecedenti.map((a) => a.testo).join("\n- ")}`
       : "",

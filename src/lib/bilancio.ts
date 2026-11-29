@@ -20,7 +20,8 @@ export function analizzaPiano(
   for (const giorno of g) {
     const presenti = new Set(giorno.pasti.map((p) => p.tipo));
     const mancano = [...richiesti].filter((t) => !presenti.has(t));
-    const inPiu = [...presenti].filter((t) => !richiesti.has(t));
+    // I pasti scritti o modificati dall'utente non sono mai "in più": li ha voluti lui.
+    const inPiu = [...new Set(giorno.pasti.filter((p) => !p.manuale).map((p) => p.tipo))].filter((t) => !richiesti.has(t));
     if (mancano.length) avvisi.push({ gravita: "attenzione", testo: `${giorno.nome}: mancano ${mancano.join(", ")}.` });
     if (inPiu.length) avvisi.push({ gravita: "attenzione", testo: `${giorno.nome}: pasti non richiesti (${inPiu.join(", ")}).` });
   }
@@ -61,9 +62,12 @@ export function analizzaPiano(
   for (const f of r.frequenze) {
     const chiave = f.alimento.toLowerCase();
     const volte = g.filter((d) => d.pasti.some((p) => p.ingredienti.some((i) => `${i.nome} ${i.categoria ?? ""}`.toLowerCase().includes(chiave)))).length;
-    const atteso = Math.round((f.volteSettimana * r.giorni) / 7);
+    const atteso = Math.min(r.giorni, Math.round((f.volteSettimana * r.giorni) / 7));
     if (volte !== atteso)
-      avvisi.push({ gravita: "info", testo: `"${f.alimento}" compare in ${volte} giorni, richiesti circa ${atteso}.` });
+      avvisi.push(r.frequenzeTassative
+        // Obbligo: è un problema grave e fa correggere il piano. Altrimenti è solo un'informazione.
+        ? { gravita: "grave", testo: `Obbligatorio non rispettato: "${f.alimento}" compare in ${volte} ${volte === 1 ? "giorno" : "giorni"}, richiesti esattamente ${atteso}.` }
+        : { gravita: "info", testo: `"${f.alimento}" compare in ${volte} giorni, richiesti circa ${atteso}.` });
   }
 
   const tempoMax = Math.max(0, ...g.flatMap((d) => d.pasti.map((p) => p.minuti)));

@@ -64,3 +64,10 @@ export function sommaCosti(righe: RiepilogoCosto[]): { totale: number; settimana
   const budget = tutti ? centesimi(righe.reduce((a, r) => a + (r.budget as number), 0)) : undefined;
   return { totale, settimanale, ...(budget !== undefined ? { budget, differenza: centesimi(budget - settimanale) } : {}) };
 }
+
+/** "Costo stimato della spesa: 63,00 € a settimana. Budget settimanale 70,00 €: restano 7,00 €." */
+export function descriviCosto(r: RiepilogoCosto): string {
+  const base = `Costo stimato della spesa: ${formattaEuro(r.totale)}${r.giorni !== 7 ? ` per ${r.giorni} ${r.giorni === 1 ? "giorno" : "giorni"} (circa ${formattaEuro(r.settimanale)} a settimana)` : " a settimana"}`;
+  if (r.budget === undefined || r.differenza === undefined) return base;
+  return `${base}. Budget settimanale ${formattaEuro(r.budget)}: ${r.differenza >= 0 ? `restano ${formattaEuro(r.differenza)}` : `superato di ${formattaEuro(-r.differenza)}`}.`;
+}
