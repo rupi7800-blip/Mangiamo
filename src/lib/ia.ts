@@ -37,7 +37,7 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
     `Persona: ${r.profilo.sesso}, ${r.profilo.eta} anni, ${r.profilo.pesoKg} kg, ${r.profilo.altezzaCm} cm, attività ${r.profilo.attivita}, obiettivo ${r.profilo.obiettivo}.`,
     `Obiettivo giornaliero: ${obiettivo.kcal} kcal, proteine ${obiettivo.proteineG} g, carboidrati ${obiettivo.carboidratiG} g, grassi ${obiettivo.grassiG} g.`,
     `Piano di esattamente ${r.giorni} ${r.giorni === 1 ? "giorno" : "giorni"} (${GIORNI_SETTIMANA.slice(0, r.giorni).join(", ")}), con questi nomi e in questo ordine${r.giorni === 7 ? ": è un piano settimanale completo" : ""}. Ogni giorno deve avere tutti questi pasti, né più né meno, in quest'ordine: ${r.pastiPerGiorno.join(", ")}.`,
-    `Calorie indicative per pasto: ${Object.entries(kcalPerPasto(obiettivo.kcal, r.pastiPerGiorno)).map(([t, k]) => `${t} circa ${k} kcal`).join(", ")}. Spuntino e merenda sono piccoli: frutta, yogurt, frutta secca, pane e simili.`,
+    `${r.ripartoPasti ? "Calorie per pasto scelte dall'utente (rispettale, con uno scarto massimo del 10%)" : "Calorie indicative per pasto"}: ${Object.entries(kcalPerPasto(obiettivo.kcal, r.pastiPerGiorno, r.ripartoPasti)).map(([t, k]) => `${t} circa ${k} kcal`).join(", ")}. Spuntino e merenda sono piccoli: frutta, yogurt, frutta secca, pane e simili.`,
     `Tempo massimo per pasto: ${r.minutiPerPasto} minuti.`,
     r.budgetSettimanaleEuro ? `Budget settimanale: ${r.budgetSettimanaleEuro} €.` : "",
     r.ingredienti.length ? `Ingredienti disponibili (usali in via prioritaria, puoi aggiungerne altri): ${r.ingredienti.join(", ")}.` : "",

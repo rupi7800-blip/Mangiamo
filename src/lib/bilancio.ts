@@ -1,6 +1,6 @@
 import type { Piano, Richiesta } from "./schema";
 import type { Macro } from "./nutrition";
-import { metabolismoBasale } from "./nutrition";
+import { kcalPerPasto, metabolismoBasale } from "./nutrition";
 
 export type Avviso = { gravita: "info" | "attenzione" | "grave"; testo: string };
 
@@ -23,6 +23,17 @@ export function analizzaPiano(
     const inPiu = [...presenti].filter((t) => !richiesti.has(t));
     if (mancano.length) avvisi.push({ gravita: "attenzione", testo: `${giorno.nome}: mancano ${mancano.join(", ")}.` });
     if (inPiu.length) avvisi.push({ gravita: "attenzione", testo: `${giorno.nome}: pasti non richiesti (${inPiu.join(", ")}).` });
+  }
+  // Se l'utente ha scelto come distribuire le calorie, ogni pasto deve avvicinarsi alla sua quota.
+  if (r.ripartoPasti) {
+    const previste = kcalPerPasto(obiettivo.kcal, r.pastiPerGiorno, r.ripartoPasti);
+    for (const tipo of r.pastiPerGiorno) {
+      const valori = g.flatMap((d) => d.pasti.filter((p) => p.tipo === tipo).map((p) => p.kcal));
+      if (!valori.length) continue;
+      const m = valori.reduce((a, b) => a + b, 0) / valori.length;
+      if (Math.abs(m - previste[tipo]) / previste[tipo] > 0.25)
+        avvisi.push({ gravita: "attenzione", testo: `Pasto "${tipo}": in media ${Math.round(m)} kcal, previste circa ${previste[tipo]} (distribuzione scelta da te).` });
+    }
   }
   const tot = (f: (p: Piano["giorni"][0]["pasti"][0]) => number) =>
     media(g.map((d) => d.pasti.reduce((s, p) => s + f(p), 0)));

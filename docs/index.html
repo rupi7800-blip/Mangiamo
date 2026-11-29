@@ -150,6 +150,7 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
         <label class="sp"><input type="checkbox" value="merenda">merenda</label>
         <label class="sp"><input type="checkbox" value="cena" checked>cena</label>
       </div>
+      <div class="scheda" id="rip"></div>
       <div class="riga">
         <label for="gg">Giorni del piano
           <select id="gg"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option value="7">7 (settimana intera)</option></select>
@@ -236,7 +237,7 @@ const TIT={estrazione:"Lettura degli alimenti",piano:"Piani e cambio pasto",revi
 const $=s=>document.querySelector(s), K="mangiamo-anteprima-chiave", KF=K+"-fam", KM=K+"-modelli", KC=K+"-consumi";
 const nf=n=>n.toLocaleString("it-IT"), euro=n=>n.toFixed(2).replace(".",",");
 const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7,prodotti:[]};
+const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7,prodotti:[],riparto:{}};
 const ORD=["colazione","spuntino","pranzo","merenda","cena"];
 const SPUNTINI=[
   P("spuntino","Mela e mandorle",228,5,25,12,3,0.9,[["mela",150],["mandorle",15]],"Taglia la mela a spicchi e accompagnala con le mandorle."),
@@ -246,6 +247,25 @@ const MERENDE=[
   P("merenda","Pane integrale e ricotta",223,12,28,7,4,0.8,[["pane integrale",50],["ricotta",60]],"Spalma la ricotta sul pane."),
   P("merenda","Hummus di ceci e verdure crude",193,8,20,9,5,1.0,[["ceci",70],["carote",80],["olio",5]],"Frulla i ceci con l'olio e servi con bastoncini di verdura."),
   P("merenda","Banana e burro di arachidi",237,7,32,9,2,0.7,[["banana",120],["burro di arachidi",15]],"Taglia la banana a rondelle e aggiungi il burro di arachidi.")];
+/* ---------- Distribuzione delle calorie tra i pasti (stesse regole dell'app: src/lib/riparto.ts) ---------- */
+const QUOTA={colazione:.22,spuntino:.08,pranzo:.3,merenda:.08,cena:.32};
+function normQuote(q){
+  const k=Object.keys(q), tot=k.reduce((a,x)=>a+Math.max(0,q[x]),0); if(!k.length||tot<=0)return {};
+  const gr=k.map(x=>Math.max(0,q[x])*100/tot), int=gr.map(Math.floor); let resto=100-int.reduce((a,b)=>a+b,0);
+  [...gr.keys()].sort((a,b)=>(gr[b]-int[b])-(gr[a]-int[a])).forEach(i=>{if(resto-- >0)int[i]++});
+  return Object.fromEntries(k.map((x,i)=>[x,int[i]]));
+}
+const ripPred=tipi=>normQuote(Object.fromEntries(tipi.map(t=>[t,QUOTA[t]||.2])));
+function ripValido(r,tipi){
+  if(!r||!tipi.length||!tipi.every(t=>r[t]!==undefined&&r[t]!==""))return undefined;
+  const o={}; for(const t of tipi){const n=Math.round(Number(String(r[t]).replace(",","."))); if(!isFinite(n)||n<1||n>90)return undefined; o[t]=n} return o;
+}
+const ripSomma=(r,tipi)=>tipi.reduce((a,t)=>a+(Math.round(Number(String(r&&r[t]||"").replace(",","."))||0)),0);
+function kcalPasti(kcal,tipi,rip){
+  const pers=!!rip&&tipi.length>0&&tipi.every(t=>(rip[t]||0)>0), q=tipi.map(t=>pers?rip[t]:(QUOTA[t]||.2)), tot=q.reduce((a,b)=>a+b,0)||1;
+  return Object.fromEntries(tipi.map((t,i)=>[t,Math.round(kcal*q[i]/tot)]));
+}
+const tipiScelti=d=>ORD.filter(t=>d.pasti.includes(t));
 const NOMI_GIORNI=["Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato","Domenica"];
 
 function basale(d){return Math.round(10*d.peso+6.25*d.alt-5*d.eta+(d.sesso==="uomo"?5:-161))}
@@ -278,9 +298,11 @@ function costruisci(m){
   const d=m.d, fb=fabbisogno(d); if(!fb)return false;
   const tipi=d.pasti.length?d.pasti:["colazione","pranzo","cena"];
   m.tpl=m.tpl||JSON.parse(JSON.stringify(m.giorni)); m.alt0=m.alt0||JSON.parse(JSON.stringify(m.alt));
+  const rip=ripValido(d.riparto,tipiScelti(d)), mira=rip?kcalPasti(fb.k,tipiScelti(d),rip):null;
   m.giorni=settimana(m).slice(0,giorniN(d)).map(g=>{
     const ps=g.p.filter(p=>tipi.includes(p.t)), tot=ps.reduce((a,p)=>a+p.k,0)||1, f=fb.k/tot;
-    return {n:g.n,p:ps.map(p=>scalaPasto(p,f))};
+    // con la distribuzione scelta, ogni pasto mira alla sua quota; altrimenti tutte le porzioni scalano insieme
+    return {n:g.n,p:ps.map(p=>scalaPasto(p,mira?mira[p.t]/(p.k||1):f))};
   });
   m.fatto=true; return true;
 }
@@ -294,6 +316,10 @@ function controlla(m){
   [["proteine",pr,fb.P],["carboidrati",ca,fb.C],["grassi",gr,fb.G]].forEach(([t,v,o])=>{if(Math.abs(sc(v,o))>.2)av.push(["att",`Squilibrio di ${t}: ${Math.round(v)} g al giorno contro ${o} g (${pc(sc(v,o))}).`])});
   if(fb.lim&&pr>fb.lim)av.push(["gr",`Proteine medie ${Math.round(pr)} g sopra il limite di ${fb.lim} g per la tua condizione.`]);
   if(!fb.lim&&pr<.8*m.d.peso)av.push(["att","Proteine sotto 0,8 g per kg di peso."]);
+  const rip=ripValido(m.d.riparto,tipiScelti(m.d));
+  if(rip){const mira=kcalPasti(fb.k,tipiScelti(m.d),rip);
+    tipiScelti(m.d).forEach(t=>{const v=gs.flatMap(g=>g.p.filter(p=>p.t===t).map(p=>p.k)); if(!v.length)return; const mm=v.reduce((a,b)=>a+b,0)/v.length;
+      if(Math.abs(mm-mira[t])/mira[t]>.25)av.push(["att",`Pasto "${t}": in media ${Math.round(mm)} kcal, previste circa ${mira[t]} (distribuzione scelta da te).`])})}
   if(!av.length)av.push(["info",`Controllo completato: calorie medie ${nf(Math.round(k))} kcal (${pc(sc(k,fb.k))}), proteine ${Math.round(pr)} g (${pc(sc(pr,fb.P))}), nessuno squilibrio oltre le soglie.`]);
   else av.push(["info","Nell'app l'intelligenza artificiale corregge il piano (fino a 3 tentativi) quando trova questi problemi."]);
   return av;
@@ -348,7 +374,7 @@ $("#togli").onclick=()=>{try{localStorage.removeItem(K)}catch(e){}salvata="";$("
 /* ---------- Persone, memoria ---------- */
 let att=0, vista="piano", conferma=false;
 const CASA=["riso","ceci","zucchine","olio","lenticchie","pane"];
-function normalizza(m){m.d={...DEF,...m.d,pat:Array.isArray(m.d&&m.d.pat)?m.d.pat:[],pasti:Array.isArray(m.d&&m.d.pasti)&&m.d.pasti.length?m.d.pasti:DEF.pasti,prodotti:Array.isArray(m.d&&m.d.prodotti)?m.d.prodotti.filter(x=>x&&typeof x.id==="string"&&typeof x.nome==="string").slice(0,100):[]};
+function normalizza(m){m.d={...DEF,...m.d,pat:Array.isArray(m.d&&m.d.pat)?m.d.pat:[],pasti:Array.isArray(m.d&&m.d.pasti)&&m.d.pasti.length?m.d.pasti:DEF.pasti,prodotti:Array.isArray(m.d&&m.d.prodotti)?m.d.prodotti.filter(x=>x&&typeof x.id==="string"&&typeof x.nome==="string").slice(0,100):[],riparto:m.d&&m.d.riparto&&typeof m.d.riparto==="object"?m.d.riparto:{}};
   ["eta","peso","alt"].forEach(c=>m.d[c]=Number(m.d[c])); if(m.d.att===undefined)m.d.att=DEF.att; if(m.d.alt===undefined||isNaN(m.d.alt))m.d.alt=DEF.alt; return m}
 MEMBRI.forEach(normalizza);
 const valida=o=>Array.isArray(o)&&o.length&&o.every(m=>m&&typeof m.nome==="string"&&m.d&&Array.isArray(m.giorni));
@@ -392,15 +418,54 @@ function carica(){
   document.querySelectorAll("#pat input").forEach(c=>c.checked=d.pat.includes(c.value));
   document.querySelectorAll("#pasti input").forEach(c=>c.checked=d.pasti.includes(c.value));
   $("#vai").textContent="Crea il piano per "+m.nome;
-  chips(); mostraFab(); mostra();
+  chips(); mostraFab(); disegnaRip(); mostra();
 }
+function disegnaRip(){
+  const d=MEMBRI[att].d, tipi=tipiScelti(d), box=$("#rip");
+  if(tipi.length<2){box.hidden=true;box.innerHTML="";return}
+  box.hidden=false;
+  const pers=Object.keys(d.riparto).length>0;
+  box.innerHTML=`<b>Calorie tra i pasti</b>
+    <label class="sp" style="margin-top:8px"><input type="checkbox" id="rip-on" ${pers?"checked":""}>Scelgo io la distribuzione</label>
+    <p class="mu" id="rip-base" ${pers?"hidden":""}></p>
+    <div id="rip-pers" ${pers?"":"hidden"}>
+      <div class="riga">${tipi.map(t=>`<label style="flex:1 1 90px">${t} (%)<input type="number" inputmode="numeric" min="1" max="90" data-rip="${t}" value="${esc(d.riparto[t]??"")}"><span class="mu" data-kc="${t}"></span></label>`).join("")}</div>
+      <p class="mu" id="rip-st" role="status"></p>
+      <div class="riga"><button type="button" class="sec pic" id="rip-100">Porta a 100</button><button type="button" class="sec pic" id="rip-pred">Valori di partenza</button></div>
+    </div>`;
+  aggiornaRip();
+}
+function aggiornaRip(){
+  const m=MEMBRI[att], d=m.d, tipi=tipiScelti(d), fb=fabbisogno(d); if(tipi.length<2||!$("#rip-on"))return;
+  const pers=Object.keys(d.riparto).length>0, val=ripValido(d.riparto,tipi), s=ripSomma(d.riparto,tipi), att_=pers?val:ripPred(tipi);
+  const kc=fb?kcalPasti(fb.k,tipi,att_):null;
+  $("#rip-base").textContent=pers?"":"Distribuzione di partenza: "+tipi.map(t=>`${t} ${att_[t]}%${kc?` (circa ${kc[t]} kcal)`:""}`).join(" · ")+".";
+  document.querySelectorAll("[data-kc]").forEach(e=>{e.textContent=val&&kc?"circa "+kc[e.dataset.kc]+" kcal":"—"});
+  $("#rip-st").textContent=!val?"Scrivi una percentuale da 1 a 90 per ogni pasto: finché non sono tutte valide si usano i valori di partenza.":s===100?"Totale 100%.":`Totale ${s}%: l'app lo porta a 100 mantenendo le proporzioni.`;
+  $("#rip-100").disabled=!val||s===100;
+}
+const ripInTesto=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,String(v)]));
+$("#rip").addEventListener("change",e=>{
+  if(e.target.id!=="rip-on")return; const d=MEMBRI[att].d;
+  d.riparto=e.target.checked?ripInTesto(ripPred(tipiScelti(d))):{}; salvaFam(); disegnaRip();
+});
+$("#rip").addEventListener("input",e=>{
+  const t=e.target.dataset&&e.target.dataset.rip; if(!t)return; MEMBRI[att].d.riparto[t]=e.target.value; salvaFam(); aggiornaRip();
+});
+$("#rip").addEventListener("click",e=>{
+  const d=MEMBRI[att].d, tipi=tipiScelti(d);
+  if(e.target.id==="rip-pred"){d.riparto=ripInTesto(ripPred(tipi));salvaFam();disegnaRip()}
+  if(e.target.id==="rip-100"){const v=ripValido(d.riparto,tipi);if(v){d.riparto=ripInTesto(normQuote(v));salvaFam();disegnaRip()}}
+});
 /** Legge il modulo nei dati della persona attiva e ricalcola subito il fabbisogno. */
 function aggiorna(){
   const m=MEMBRI[att], d=m.d;
   d.sesso=$("#sesso").value; d.eta=parseFloat($("#eta").value); d.peso=parseFloat($("#peso").value.replace(",",".")); d.alt=parseFloat($("#alt").value);
   d.att=$("#att").value; d.obi=$("#obi").value; d.ali=$("#ali").value; d.kcal=$("#kcal").value.trim(); d.esi=$("#esi").value;
   d.pat=[...document.querySelectorAll("#pat input:checked")].map(c=>c.value);
+  const vecchi=d.pasti.join();
   d.pasti=[...document.querySelectorAll("#pasti input:checked")].map(c=>c.value);
+  if(d.pasti.join()!==vecchi){ if(Object.keys(d.riparto).length)d.riparto=ripInTesto(ripPred(tipiScelti(d))); disegnaRip() }
   d.gg=giorniN({gg:$("#gg").value});
   mostraFab(); salvaFam();
 }
@@ -495,7 +560,7 @@ $("#nome").addEventListener("input",()=>{
 });
 $("#agg").onclick=()=>{
   const nome=$("#nuovo").value.trim().slice(0,30)||"Persona "+(MEMBRI.length+1), base=JSON.parse(JSON.stringify(MEMBRI[0]));
-  base.nome=nome; base.fatto=false; base.d={...DEF,pat:[],pasti:[...DEF.pasti],prodotti:[]}; base.giorni=JSON.parse(JSON.stringify(base.tpl||base.giorni)); delete base.tpl; delete base.alt0;
+  base.nome=nome; base.fatto=false; base.d={...DEF,pat:[],pasti:[...DEF.pasti],prodotti:[],riparto:{}}; base.giorni=JSON.parse(JSON.stringify(base.tpl||base.giorni)); delete base.tpl; delete base.alt0;
   MEMBRI.push(base); att=MEMBRI.length-1; $("#nuovo").value=""; conferma=false; vista="piano"; salvaFam(); carica();
   $("#msg").textContent=nome+" è stata aggiunta: inserisci i suoi dati e premi «Crea il piano».";
 };

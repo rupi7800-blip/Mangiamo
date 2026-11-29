@@ -7,6 +7,8 @@ import { sommaConsumo, type Consumi, type Scelte } from "@/lib/modelli";
 import { riepilogoFabbisogno } from "@/lib/fabbisogno";
 import PannelloIA, { type Registro } from "./PannelloIA";
 import ListaSpesa from "./ListaSpesa";
+import RipartoPasti from "./RipartoPasti";
+import { inTesto, ripartoPredefinito } from "@/lib/riparto";
 import type { ProdottoSpesa } from "@/lib/prodotti";
 import {
   costruisciCorpo, giorniValidi, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
@@ -308,7 +310,13 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         </fieldset>
         <fieldset><legend>Pasti</legend>
           <p className="macro">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
-          <Spunte voci={TIPI_PASTO} scelte={d.pasti} cambia={(v) => agg("pasti", v)} />
+          <Spunte voci={TIPI_PASTO} scelte={d.pasti} cambia={(v) => {
+            // Se l'utente aveva scelto la distribuzione, cambiando i pasti si riparte dai valori di partenza per i nuovi.
+            const ordinati = TIPI_PASTO.filter((t) => v.includes(t));
+            modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, pasti: v, riparto: Object.keys(m.dati.riparto).length ? inTesto(ripartoPredefinito(ordinati)) : {} } }));
+          }} />
+          <RipartoPasti tipi={TIPI_PASTO.filter((t) => d.pasti.includes(t))} riparto={d.riparto ?? {}}
+            cambia={(r) => agg("riparto", r)} kcalGiorno={riep?.obiettivo.kcal} />
           <div className="riga">
             <label>Giorni del piano
               <select id="giorni" value={String(giorniValidi(d.giorni))} onChange={(e) => agg("giorni", e.target.value)}>
