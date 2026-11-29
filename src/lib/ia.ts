@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { giorniAttesi, giorniDistribuiti, type VincoliGiorno } from "./frequenze";
+import { giorniAttesi, type VincoliGiorno } from "./frequenze";
 import { CATEGORIE } from "./qualita";
 export { giorniAttesi };
 import { GIORNI_SETTIMANA, pastoSchema, pianoSchema, type Piano, type Richiesta } from "./schema";
@@ -43,6 +43,24 @@ Non sostituisci medico o dietista. Rispondi SOLO con JSON valido e compatto (una
 ${NOTE_FORMATO}
 ${REGOLE_QUALITA}`;
 
+/** Regole su dove mettere gli alimenti obbligatori: pasti principali per primi, poi colazione, per ultimi spuntino e merenda. L'IA ragiona sulla distribuzione. */
+export function gerarchiaObblighi(r: Richiesta): string {
+  const richiesti = r.frequenze.reduce((t, f) => t + giorniAttesi(f.volteSettimana, r.giorni), 0);
+  if (richiesti === 0) return "";
+  const principaliAlGiorno = r.pastiPerGiorno.filter((t) => t === "pranzo" || t === "cena").length;
+  const principali = principaliAlGiorno * r.giorni;
+  const base = "GERARCHIA DEI PASTI (condizione non negoziabile): pranzo e cena sono i pasti principali, poi viene la colazione, per ultimi spuntino e merenda. " +
+    "Gli alimenti obbligatori vanno messi prima di tutto nei pranzi e nelle cene, uno per pasto come ingrediente principale di un piatto reale, e ripartiti tra pranzo e cena " +
+    "(per esempio un alimento obbligatorio 3 volte: due a pranzo e una a cena, o il contrario). Ragiona sul piano nel suo insieme: scegli tu quali pasti dedicare a ciascun alimento, per avere varietà ed equilibrio. ";
+  if (richiesti <= principali) {
+    return base + `Le presenze obbligatorie sono ${richiesti} e i pasti principali ${principali}: ` +
+      (richiesti === principali ? "occupano tutti i pasti principali. " : `i restanti ${principali - richiesti} pasti principali li inventi tu, con piatti reali, equilibrati e vari, senza alimenti obbligatori. `) +
+      "Colazione, spuntino e merenda NON devono contenere alimenti obbligatori.";
+  }
+  return base + `Le presenze obbligatorie sono ${richiesti} e i pasti principali ${principali}: i pasti principali sono tutti occupati dagli alimenti obbligatori; le ${richiesti - principali} presenze in più vanno ` +
+    "prima a colazione, poi nello spuntino, per ultima nella merenda, sempre con piatti sensati.";
+}
+
 export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPrecedenti: Avviso[] = []): string {
   const righe = [
     `Alimentazione: ${r.alimentazione}. ${REGOLE_ALIMENTAZIONE[r.alimentazione]}`,
@@ -60,9 +78,10 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
       const n = giorniAttesi(f.volteSettimana, r.giorni);
       return n === 0
         ? `OBBLIGATORIO: "${f.alimento}" NON deve comparire mai nel piano (condizione non negoziabile).`
-        : `OBBLIGATORIO: "${f.alimento}" deve comparire in esattamente ${n} ${n === 1 ? "giorno" : "giorni"} su ${r.giorni} del piano, né di più né di meno: ` +
-          `${giorniDistribuiti(n, r.giorni).map((i) => GIORNI_SETTIMANA[i]).join(", ")} (come ingrediente principale di un piatto adatto, mai come aggiunta a un piatto già scelto) e in nessun altro giorno (condizione non negoziabile).`;
+        : `OBBLIGATORIO: "${f.alimento}" deve comparire in esattamente ${n} ${n === 1 ? "giorno" : "giorni"} su ${r.giorni} del piano, né di più né di meno, ` +
+          `in giorni ben distanziati scelti da te (come ingrediente principale di un piatto adatto, mai come aggiunta a un piatto già scelto) e in nessun altro giorno (condizione non negoziabile).`;
     }),
+    r.frequenzeTassative ? gerarchiaObblighi(r) : "",
     avvisiPrecedenti.length
       ? `Il piano precedente aveva questi problemi, correggili:\n- ${avvisiPrecedenti.map((a) => a.testo).join("\n- ")}`
       : "",
@@ -201,7 +220,11 @@ export async function rigeneraGiorno(
 ): Promise<{ giorno: GiornoPiano; uso: Consumo }> {
   const utente = costruisciRichiesta(r, obiettivo) +
     `\n\nCOMPITO ATTUALE: rifai SOLO il giorno ${giorno}, con questi pasti in quest'ordine: ${r.pastiPerGiorno.join(", ")}; circa ${obiettivo.kcal} kcal in totale. ` +
-    (vincoli.includi.length ? `In questo giorno DEVONO comparire, come ingrediente principale di un piatto adatto: ${vincoli.includi.join(", ")}. ` : "") +
+    (vincoli.includi.length
+      ? `In questo giorno DEVONO comparire, come ingrediente principale di un piatto adatto: ${vincoli.includi.join(", ")}` +
+        (vincoli.soloPrincipali ? ", ognuno in un pranzo o in una cena (un alimento per pasto principale, divisi tra pranzo e cena) e MAI in colazione, spuntino o merenda. " : ". ")
+      : "") +
+    (vincoli.soloPrincipali && !vincoli.includi.length ? "Colazione, spuntino e merenda non devono contenere alimenti obbligatori. " : "") +
     (vincoli.escludi.length ? `In questo giorno NON devono comparire in nessun pasto: ${vincoli.escludi.join(", ")}. ` : "") +
     (altriPiatti.length ? `Piatti già presenti negli altri giorni, non ripeterli: ${[...new Set(altriPiatti)].join("; ")}. ` : "") +
     (problemi.length ? `Il tentativo precedente aveva questi problemi, evitali: ${problemi.join("; ")}. ` : "") +

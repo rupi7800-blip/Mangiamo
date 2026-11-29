@@ -13,6 +13,7 @@ export function verificaGiorno(g: Giorno, v: VincoliGiorno, tipi: readonly strin
   if (g.pasti.map((p) => p.tipo).sort().join() !== [...tipi].sort().join()) problemi.push(`i pasti devono essere esattamente: ${tipi.join(", ")}`);
   for (const a of v.includi) if (!giornoHa(g, a.trim().toLowerCase())) problemi.push(`manca «${a}», che deve esserci come ingrediente principale di un piatto`);
   for (const a of v.escludi) if (giornoHa(g, a.trim().toLowerCase())) problemi.push(`contiene «${a}», che non deve esserci`);
+  if (problemi.length === 0 && !giornoRispetta(g, v)) problemi.push("gli alimenti obbligatori devono stare nel pranzo e nella cena (pasti principali), mai in colazione, spuntino o merenda");
   if (giornoRispetta(g, v) && problemi.length === 0) {
     for (const p of g.pasti) for (const x of valutaPasto(p, g.nome)) if (x.gravita !== "info") problemi.push(x.testo);
   }

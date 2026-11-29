@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { costruisciCorpo, DATI_INIZIALI, nuovoMembro, leggiFamiglia } from "./famiglia";
 import { GIORNI_SETTIMANA, richiestaSchema } from "./schema";
-import { costruisciRichiesta, giorniAttesi } from "./ia";
+import { costruisciRichiesta, giorniAttesi, gerarchiaObblighi } from "./ia";
 import { analizzaPiano } from "./bilancio";
 
 const profilo = { sesso: "uomo", eta: 40, pesoKg: 80, altezzaCm: 180, attivita: "moderata", obiettivo: "mantenere" } as const;
@@ -104,5 +104,24 @@ describe("frequenze tassative", () => {
     expect(a).toEqual([]); // riso compare tutti i giorni, pesce in 3: tutto rispettato
     const b = analizzaPiano(piano(7, 3), richiesta({ frequenzeTassative: true, frequenze: [{ alimento: "pesce", volteSettimana: 3 }, { alimento: "legumi", volteSettimana: 2 }] }), obiettivo).filter((x) => x.testo.startsWith("Obbligatorio"));
     expect(b.map((x) => x.testo)).toEqual(['Obbligatorio non rispettato: "legumi" compare in 0 giorni, richiesti esattamente 2.']);
+  });
+});
+
+describe("gerarchia degli obblighi nel prompt", () => {
+  const base = { alimentazione: "mediterranea", patologie: [], esigenze: "", ingredienti: [], giorni: 7, pastiPerGiorno: ["colazione", "pranzo", "cena"], minutiPerPasto: 30, profilo: { sesso: "uomo", eta: 40, pesoKg: 75, altezzaCm: 175, attivita: "moderata", obiettivo: "mantenere" } } as unknown as Parameters<typeof gerarchiaObblighi>[0];
+  it("se gli alimenti non bastano per i pasti principali, il resto lo inventa l'IA; colazione resta libera", () => {
+    const t = gerarchiaObblighi({ ...base, frequenze: [{ alimento: "uova", volteSettimana: 3 }, { alimento: "pollo", volteSettimana: 5 }] });
+    expect(t).toContain("8 e i pasti principali 14");
+    expect(t).toContain("restanti 6 pasti principali li inventi tu");
+    expect(t).toContain("Colazione, spuntino e merenda NON devono contenere alimenti obbligatori");
+    expect(t).toContain("pranzo e cena sono i pasti principali, poi viene la colazione, per ultimi spuntino e merenda");
+  });
+  it("se bastano giusto, occupano tutti i pasti principali; se avanzano, vanno a colazione, spuntino, merenda", () => {
+    expect(gerarchiaObblighi({ ...base, frequenze: [{ alimento: "uova", volteSettimana: 7 }, { alimento: "pollo", volteSettimana: 7 }] })).toContain("occupano tutti i pasti principali");
+    const tanti = gerarchiaObblighi({ ...base, frequenze: ["a", "b", "c"].map((a) => ({ alimento: a, volteSettimana: 7 })) });
+    expect(tanti).toContain("le 7 presenze in più vanno prima a colazione, poi nello spuntino, per ultima nella merenda");
+  });
+  it("nessun obbligo (solo «mai»): niente gerarchia", () => {
+    expect(gerarchiaObblighi({ ...base, frequenze: [{ alimento: "glutine", volteSettimana: 0 }] })).toBe("");
   });
 });

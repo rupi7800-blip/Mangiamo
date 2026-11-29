@@ -5,11 +5,11 @@
 import { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBITI, MIME } from "./esporta/index";
 import { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto } from "./pasto-utente";
 import { descriviCosto, formattaEuro } from "./spesa";
-import { frequenzeRispettate, rispettaFrequenze } from "./frequenze";
+import { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi } from "./frequenze";
 
 (globalThis as unknown as { Mangiamo: unknown }).Mangiamo = {
   esporta: { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBITI, MIME },
   pasto: { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto },
   spesa: { descriviCosto, formattaEuro },
-  frequenze: { frequenzeRispettate, rispettaFrequenze },
+  frequenze: { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi },
 };
