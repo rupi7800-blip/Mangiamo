@@ -68,6 +68,9 @@ table.consumi{border-collapse:collapse;width:100%;font-size:13px}
 table.consumi th,table.consumi td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
 table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
 .sc{overflow-x:auto}
+.nucleo{margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:6px}
+.nucleo .chips2{display:flex;flex-wrap:wrap;gap:6px}
+.nucleo label{display:flex;flex-direction:row;align-items:center;gap:6px}
 .editor{border:2px solid var(--ac);border-radius:10px;padding:10px;margin:8px 0}
 .editor textarea{width:100%;font:16px var(--f-b);color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
 .editor .ing{align-items:flex-end}
@@ -119,6 +122,7 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
   <fieldset><legend>Famiglia</legend>
     <p class="av att" id="memo" role="alert" hidden>Questo visualizzatore non permette di ricordare i dati: nomi e persone si perdono se ricarichi la pagina.</p>
     <div class="chips" id="chips" role="tablist" aria-label="Persone"></div>
+    <div class="nucleo" id="nucleo" hidden></div>
     <div class="riga" style="align-items:flex-end">
       <label for="nuovo">Aggiungi una persona<input id="nuovo" placeholder="Nome"></label>
       <button type="button" class="sec" id="agg" style="margin-bottom:6px">Aggiungi</button>
@@ -190,6 +194,7 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
       <button type="button" role="tab" id="t2" aria-selected="false">Lista della spesa</button>
       <button type="button" role="tab" id="t3" aria-selected="false">Spesa famiglia</button>
     </div>
+    <div class="nucleo" id="nucleo2" hidden></div>
     <div id="piano"></div>
     <div id="spesa" class="scheda spesa" hidden>
       <div class="costo" id="costoS" hidden></div>
@@ -317,7 +322,7 @@ const TIT={estrazione:"Lettura degli alimenti",piano:"Piani e cambio pasto",revi
 const $=s=>document.querySelector(s), K="mangiamo-anteprima-chiave", KF=K+"-fam", KM=K+"-modelli", KC=K+"-consumi";
 const nf=n=>n.toLocaleString("it-IT"), euro=n=>n.toFixed(2).replace(".",",");
 const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7,min:"30",bud:"",ing:"",fre:"",freT:false,prodotti:[],riparto:{}};
+const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7,min:"30",bud:"",ing:"",fre:"",freT:false,prodotti:[],riparto:{},incluso:true};
 const ORD=["colazione","spuntino","pranzo","merenda","cena"];
 const SPUNTINI=[
   P("spuntino","Mela e mandorle",228,5,25,12,3,0.9,[["mela",150],["mandorle",15]],"Taglia la mela a spicchi e accompagnala con le mandorle."),
@@ -607,6 +612,27 @@ function ripristina(){try{const o=JSON.parse(localStorage.getItem(KF)||"null");i
 }catch(e){}finally{statoMemoria()}})();
 
 /* ---------- Interfaccia ---------- */
+let sceltaP=false; // «Scelgo le persone» (la scelta vera sta nel campo incluso di ogni persona)
+const nucleoM=()=>MEMBRI.filter(x=>x.d.incluso!==false);
+const scelti=()=>sceltaP||nucleoM().length<MEMBRI.length;
+function htmlNucleo(id){
+  const n=nucleoM(), sc=scelti();
+  return `<b>Piano e spesa della famiglia: per chi?</b>
+    <label><input type="radio" name="nucleo-${id}" data-nucleo="tutti" ${!sc?"checked":""}> Tutto il nucleo (${MEMBRI.length} persone)</label>
+    <label><input type="radio" name="nucleo-${id}" data-nucleo="scelgo" ${sc?"checked":""}> Scelgo le persone</label>
+    ${sc?`<div class="chips2">${MEMBRI.map((m,i)=>`<label><input type="checkbox" data-inc="${i}" ${m.d.incluso!==false?"checked":""}> ${esc(m.nome)}</label>`).join("")}</div>`:""}
+    ${sc&&!n.length?'<p class="av att" role="alert">Seleziona almeno una persona.</p>':""}
+    <p class="mu">${sc?"Incluse: "+(n.map(x=>esc(x.nome)).join(", ")||"nessuna")+".":"Sono incluse tutte le persone."}</p>`;
+}
+function disegnaNucleo(){
+  const piu=MEMBRI.length>1, famiglia=piu&&vista==="famiglia";
+  $("#nucleo").hidden=!piu; $("#nucleo").innerHTML=piu?htmlNucleo("fam"):"";
+  $("#nucleo2").hidden=!famiglia; $("#nucleo2").innerHTML=famiglia?htmlNucleo("spesa"):"";
+  $("#tutti").textContent=scelti()?"Crea i piani per le persone scelte ("+nucleoM().length+")":"Crea i piani per tutta la famiglia";
+  $("#tutti").disabled=piu&&nucleoM().length===0;
+}
+/** Dove finisce un prodotto aggiunto dalla vista famiglia: la persona attiva se è inclusa, altrimenti la prima inclusa. */
+const destP=()=>vista==="famiglia"&&MEMBRI[att].d.incluso===false&&nucleoM().length?nucleoM()[0]:MEMBRI[att];
 function chips(){
   $("#chips").innerHTML=MEMBRI.map((m,i)=>`<button type="button" class="chip" role="tab" data-i="${i}" aria-selected="${i===att}">${esc(m.nome)}${m.fatto?" ✓":""}</button>`).join("");
 }
@@ -712,8 +738,8 @@ function voci(ms){
   return [...tot].map(([n,x])=>({n,q:x.q,c:x.c})).sort((a,b)=>a.c-b.c||a.n.localeCompare(b.n,"it"));
 }
 function mostra(){
-  const m=MEMBRI[att], ha=!!m.fatto&&m.giorni.length>0, fam=MEMBRI.filter(x=>x.fatto);
-  $("#ris").hidden=false;
+  const m=MEMBRI[att], ha=!!m.fatto&&m.giorni.length>0, fam=nucleoM().filter(x=>x.fatto);
+  disegnaNucleo(); $("#ris").hidden=false;
   $("#t3").hidden=MEMBRI.length<2; $("#t1").disabled=!ha; $("#t2").disabled=false;
   if(!ha&&vista==="piano")vista="spesa";
   if(vista==="famiglia"&&MEMBRI.length<2)vista="spesa";
@@ -731,11 +757,11 @@ function mostra(){
   const lista=voci(vista==="famiglia"?fam:(ha?[m]:[]));  // senza piano, niente ingredienti: solo i prodotti aggiunti
   $("#titvoci").textContent=vista==="famiglia"?"Dai piani di "+fam.map(x=>x.nome).join(", "):"Dal piano di "+m.nome;
   $("#titvoci").hidden=$("#elenco").hidden=lista.length===0;
-  const quali=vista==="famiglia"?MEMBRI:[m], prodotti=quali.flatMap(x=>x.d.prodotti.map(q=>({q,di:MEMBRI.indexOf(x)})));
+  const quali=vista==="famiglia"?nucleoM():[m], prodotti=quali.flatMap(x=>x.d.prodotti.map(q=>({q,di:MEMBRI.indexOf(x)})));
   $("#titprod").textContent=vista==="famiglia"?"Prodotti aggiunti dalla famiglia":"I tuoi prodotti";
   $("#noprod").hidden=prodotti.length>0;
   $("#prodotti").innerHTML=prodotti.map(({q,di})=>`<li class="${q.preso?"fatto":""}"><label><input type="checkbox" data-pp="${esc(q.id)}" data-di="${di}" ${q.preso?"checked":""}><span>${esc(descrivi(q))}${vista==="famiglia"&&MEMBRI.length>1?" <em>("+esc(MEMBRI[di].nome)+")</em>":""}</span></label><button type="button" class="sec pic" data-togli="${esc(q.id)}" data-di="${di}" aria-label="Togli ${esc(q.nome)}">Togli</button></li>`).join("");
-  $("#pa").textContent=vista==="famiglia"?"Aggiungi a "+m.nome:"Aggiungi";
+  $("#pa").textContent=vista==="famiglia"?"Aggiungi a "+destP().nome:"Aggiungi";
   $("#presi").hidden=!prodotti.some(x=>x.q.preso);
   window._prodotti=prodotti.map(x=>x.q);
   window._prodottiEsp=prodotti.map(({q,di})=>({testo:descrivi(q),preso:!!q.preso,...(vista==="famiglia"&&MEMBRI.length>1?{di:MEMBRI[di].nome}:{})}));
@@ -766,7 +792,7 @@ function aggiungiP(lista,p){
 const msgP=t=>{$("#pm").textContent=t;$("#pm").hidden=!t};
 $("#pq").addEventListener("input",()=>{$("#pu").disabled=!$("#pq").value.trim()});
 $("#fp").addEventListener("submit",e=>{
-  e.preventDefault(); const m=MEMBRI[att], p=preparaP($("#pn").value,$("#pq").value,$("#pu").value);
+  e.preventDefault(); const m=destP(), p=preparaP($("#pn").value,$("#pq").value,$("#pu").value);
   if(!p){msgP($("#pn").value.trim()?"La quantità deve essere un numero maggiore di zero.":"Scrivi il nome del prodotto.");return}
   const n=aggiungiP(m.d.prodotti,p); if(!n){msgP("La lista è piena: al massimo 100 prodotti per persona.");return}
   m.d.prodotti=n; $("#pn").value=$("#pq").value=$("#pu").value=""; $("#pu").disabled=true; msgP(""); salvaFam(); mostra();
@@ -779,7 +805,7 @@ $("#prodotti").addEventListener("change",e=>{
   const c=e.target.closest("[data-pp]"); if(!c)return;
   const m=MEMBRI[+c.dataset.di]; m.d.prodotti=m.d.prodotti.map(q=>q.id===c.dataset.pp?{...q,preso:c.checked||undefined}:q); salvaFam(); mostra();
 });
-$("#presi").onclick=()=>{(vista==="famiglia"?MEMBRI:[MEMBRI[att]]).forEach(m=>{m.d.prodotti=m.d.prodotti.filter(q=>!q.preso)});salvaFam();mostra()};
+$("#presi").onclick=()=>{(vista==="famiglia"?nucleoM():[MEMBRI[att]]).forEach(m=>{m.d.prodotti=m.d.prodotti.filter(q=>!q.preso)});salvaFam();mostra()};
 $("#stampa").onclick=()=>{try{window.print()}catch(e){}};
 /* ---------- Modifica e aggiunta dei pasti da parte dell'utente (stesso codice dell'app: src/lib/pasto-utente.ts) ---------- */
 const M=window.Mangiamo;
@@ -855,7 +881,7 @@ let scaricamenti=null; // funzione di salvataggio di Claude, se questa pagina gi
 $("#espo-a").innerHTML=M.esporta.AMBITI.map(a=>`<option value="${a.id}">${esc(a.nome)}</option>`).join("");
 $("#espo-b").innerHTML=M.esporta.FORMATI.map(f=>`<button type="button" class="sec" data-fmt="${f}">${esc(M.esporta.ETICHETTA_FORMATO[f])}</button>`).join("");
 function datiEsportazione(){
-  const m=MEMBRI[att], fam=MEMBRI.filter(x=>x.fatto), conFam=vista==="famiglia", ha=!!m.fatto&&m.giorni.length>0;
+  const m=MEMBRI[att], fam=nucleoM().filter(x=>x.fatto), conFam=vista==="famiglia", ha=!!m.fatto&&m.giorni.length>0;
   const persone=(conFam?fam:ha?[m]:[]).map(x=>{
     const fb=fabbisogno(x.d), c=costoDi(x);
     return {nome:x.nome,piano:aPiano(x),...(fb?{obiettivo:{kcal:fb.k,proteineG:fb.P,carboidratiG:fb.C,grassiG:fb.G}}:{}),
@@ -893,9 +919,17 @@ async function esporta(formato){
 }
 $("#espo-b").addEventListener("click",e=>{const b=e.target.closest("[data-fmt]");if(b&&!b.disabled)esporta(b.dataset.fmt).catch(()=>{$("#espo-m").dataset.esito="1";$("#espo-m").textContent="Non sono riuscito a creare il file. Riprova."})});
 
+document.addEventListener("change",e=>{
+  const t=e.target; if(!t.closest||!t.closest(".nucleo"))return;
+  if(t.dataset.nucleo==="tutti"){sceltaP=false;MEMBRI.forEach(m=>{m.d.incluso=true})}
+  else if(t.dataset.nucleo==="scelgo")sceltaP=true;
+  else if(t.dataset.inc!==undefined)MEMBRI[+t.dataset.inc].d.incluso=t.checked;
+  else return;
+  salvaFam(); chips(); mostra();
+});
 function crea(tutti){
   edP=null;
-  const quali=tutti?MEMBRI:[MEMBRI[att]], senza=quali.filter(m=>!fabbisogno(m.d));
+  const quali=tutti?nucleoM():[MEMBRI[att]], senza=quali.filter(m=>!fabbisogno(m.d));
   if(senza.length){$("#msg").textContent="Controlla i dati di "+senza.map(m=>m.nome).join(", ")+": età da 14 anni, peso e altezza validi.";return}
   quali.forEach(m=>{costruisci(m);if(!m.erroreObbligo)stimaPiano(m)});
   const conflitto=quali.find(m=>m.erroreObbligo);

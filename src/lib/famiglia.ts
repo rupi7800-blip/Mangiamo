@@ -14,6 +14,7 @@ export type Dati = {
   frequenzeTassative: boolean; // le frequenze devono essere rispettate (obbligo)
   prodotti: ProdottoSpesa[]; // prodotti aggiunti a mano alla lista della spesa
   riparto: RipartoTesto; // percentuali delle calorie per pasto scelte dall'utente (vuoto = quote di partenza)
+  incluso: boolean; // fa parte del piano e della spesa della famiglia (false = escluso dalla selezione)
 };
 
 export type Esito = {
@@ -28,7 +29,7 @@ export type Membro = { id: string; nome: string; dati: Dati; esito: Esito | null
 export const DATI_INIZIALI: Dati = {
   sesso: "uomo", eta: "40", peso: "75", altezza: "175", attivita: "moderata", obiettivo: "mantenere",
   alimentazione: "mediterranea", patologie: [], esigenze: "", kcal: "",
-  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", frequenzeTassative: false, prodotti: [], riparto: {},
+  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", frequenzeTassative: false, prodotti: [], riparto: {}, incluso: true,
 };
 
 /** Identificativo UUID v4 (serve anche all'archivio online). */
@@ -42,7 +43,7 @@ export function nuovoId(): string {
 }
 
 export function nuovoMembro(nome: string, dati: Dati = DATI_INIZIALI): Membro {
-  return { id: nuovoId(), nome: nome.trim() || "Persona", dati: { ...dati, patologie: [], pasti: [...dati.pasti], prodotti: [], riparto: {} }, esito: null };
+  return { id: nuovoId(), nome: nome.trim() || "Persona", dati: { ...dati, patologie: [], pasti: [...dati.pasti], prodotti: [], riparto: {}, incluso: true }, esito: null };
 }
 
 const lista = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -79,6 +80,9 @@ export function costruisciCorpo(d: Dati) {
   };
 }
 
+/** Persone che fanno parte del piano e della spesa della famiglia: tutte, tranne quelle tolte dalla selezione. */
+export const membriDelNucleo = (membri: Membro[]): Membro[] => membri.filter((m) => m.dati.incluso !== false);
+
 /** Unisce le liste della spesa di più persone. "Già in casa" solo se lo è per tutte. */
 export function unisciSpesa(liste: VoceSpesa[][]): VoceSpesa[] {
   const m = new Map<string, VoceSpesa>();
@@ -97,7 +101,7 @@ export function leggiFamiglia(testo: string | null): { membri: Membro[]; attivo:
     if (!o || !Array.isArray(o.membri) || o.membri.length === 0) return null;
     const membri: Membro[] = o.membri
       .filter((m: any) => m && typeof m.id === "string" && typeof m.nome === "string" && m.dati)
-      .map((m: any) => ({ id: m.id, nome: m.nome, dati: { ...DATI_INIZIALI, ...m.dati, prodotti: pulisciProdotti(m.dati.prodotti) }, esito: m.esito ?? null }));
+      .map((m: any) => ({ id: m.id, nome: m.nome, dati: { ...DATI_INIZIALI, ...m.dati, prodotti: pulisciProdotti(m.dati.prodotti), incluso: m.dati.incluso !== false }, esito: m.esito ?? null }));
     if (!membri.length) return null;
     return { membri, attivo: membri.some((m) => m.id === o.attivo) ? o.attivo : membri[0].id };
   } catch { return null; }
