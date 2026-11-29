@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { alimentiRipetuti, valutaQualita } from "./qualita";
-import { separaRipetizioni } from "./ripetizioni";
-import { rispettaFrequenze } from "./frequenze";
+import { alimentiRipetuti, pastiRipetuti, pastiUguali, valutaQualita } from "./qualita";
+import { evitaPiattiRipetuti, separaRipetizioni } from "./ripetizioni";
+import { pastoHa, rispettaFrequenze } from "./frequenze";
 import { GIORNI_SETTIMANA, type Piano } from "./schema";
 
 type Ing = { nome: string; categoria?: string };
@@ -104,5 +104,56 @@ describe("separaRipetizioni", () => {
     const e = rispettaFrequenze(p, [{ alimento: "pollo", volteSettimana: 7 }], 7, { candidati: cand });
     expect(e.rispettato).toBe(true);
     for (const g of e.piano.giorni) expect(alimentiRipetuti(g).filter((x) => x.gruppo)).toEqual([]);
+  });
+});
+
+describe("mai lo stesso pasto nella settimana", () => {
+  const lenticchie = (nome: string, ing: Ing[] = [{ nome: "riso", categoria: "cereali" }, { nome: "lenticchie", categoria: "legumi" }, ZUCCHINE]) => pasto("pranzo", nome, ing);
+  it("«Riso con lenticchie e verdure» e «Riso e lenticchie con verdure» sono lo stesso pasto", () => {
+    expect(pastiUguali(lenticchie("Riso con lenticchie e verdure"), lenticchie("Riso e lenticchie con verdure"))).toBe(true);
+    expect(pastiUguali(lenticchie("Riso con lenticchie e verdure"), lenticchie("Pasta e ceci", [{ nome: "pasta" }, { nome: "ceci" }]))).toBe(false);
+  });
+  it("anche con nome diverso, gli stessi ingredienti (almeno due) sono lo stesso pasto; un solo ingrediente no", () => {
+    expect(pastiUguali(lenticchie("Zuppa rustica"), lenticchie("Piatto del contadino"))).toBe(true);
+    expect(pastiUguali(pasto("spuntino", "Mela", [{ nome: "mela" }]), pasto("merenda", "Frutta", [{ nome: "mela" }]))).toBe(false);
+  });
+  it("i pasti scritti dall'utente non contano", () => {
+    expect(pastiUguali(lenticchie("Riso e lenticchie"), { ...lenticchie("Riso e lenticchie"), manuale: true })).toBe(false);
+  });
+  it("il piano segnala i pasti ripetuti con giorno e pasto, e l'avviso è di attenzione", () => {
+    const piano: Piano = { giorni: [giornoDi("Lunedì", [lenticchie("Riso con lenticchie e verdure")]), giornoDi("Martedì", [pasto("cena", "Pollo con patate", [POLLO])]), giornoDi("Giovedì", [lenticchie("Riso e lenticchie con verdure")])] };
+    expect(pastiRipetuti(piano)).toEqual([{ nome: "Riso con lenticchie e verdure", dove: ["Lunedì pranzo", "Giovedì pranzo"] }]);
+    const r = valutaQualita(piano, { alimentazione: "mediterranea", kcalGiorno: 600 });
+    expect(r.find((x) => x.testo.includes("compare 2 volte nella settimana (Lunedì pranzo, Giovedì pranzo)"))?.gravita).toBe("attenzione");
+  });
+  it("sostituisce la ripetizione con un piatto mai usato, senza gruppi doppi nel giorno", () => {
+    const giorni = GIORNI_SETTIMANA.slice(0, 7).map((nome, i) => giornoDi(nome, [lenticchie("Riso con lenticchie e verdure"), pasto("cena", `Pollo con patate ${i}`, [POLLO, { nome: "patate", categoria: "tuberi" }, { nome: `contorno ${i}` }])]));
+    const p: Piano = { giorni };
+    const cand = (tipo: string) => ["ceci", "borlotti", "cannellini", "cicerchie", "piselli", "lenticchie nere"].map((l, k) => pasto(tipo, `Pasta e ${l} k${k}`, [{ nome: `pasta${k}`, categoria: "cereali" }, { nome: l, categoria: "legumi" }]));
+    const r = evitaPiattiRipetuti(p, [], 7, { candidati: (tipo) => cand(tipo) });
+    expect(r.modificato).toBe(true);
+    expect(pastiRipetuti(r.piano)).toEqual([]);                         // 7 pranzi, 6 candidati + il primo originale
+  });
+  it("senza piatti adatti resta com'è (nel limite del possibile), e non rompe gli obblighi", () => {
+    const p: Piano = { giorni: [giornoDi("Lunedì", [lenticchie("Riso con lenticchie")]), giornoDi("Martedì", [lenticchie("Riso e lenticchie")])] };
+    expect(evitaPiattiRipetuti(p).modificato).toBe(false);
+    const fr = [{ alimento: "lenticchie", volteSettimana: 7 }];
+    const cand = (tipo: string) => [pasto(tipo, "Pasta e ceci", [{ nome: "pasta", categoria: "cereali" }, { nome: "ceci", categoria: "legumi" }])];
+    expect(evitaPiattiRipetuti(p, fr, 7, { candidati: cand }).modificato).toBe(false);   // «ceci» non è «lenticchie»: romperebbe l'obbligo
+  });
+});
+
+describe("legumi: ogni tipo che si trova in commercio", () => {
+  const conIng = (nome: string) => pasto("pranzo", `Piatto con ${nome}`, [{ nome }, { nome: "zucchine" }]);
+  it("per «legumi» contano borlotti, cannellini, ceci neri, piselli, lenticchie, cicerchie anche senza categoria", () => {
+    for (const l of ["fagioli borlotti", "fagioli cannellini", "ceci", "ceci neri", "piselli", "lenticchie rosse", "cicerchie", "fave", "lupini", "edamame"]) expect(pastoHa(conIng(l), "legumi")).toBe(true);
+  });
+  it("i fagiolini sono verdura, il latte di soia non è un legume", () => {
+    expect(pastoHa(conIng("fagiolini"), "legumi")).toBe(false);
+    expect(pastoHa(conIng("latte di soia"), "legumi")).toBe(false);
+  });
+  it("con l'obbligo «legumi 3», legumi di tipo diverso nei tre giorni bastano", () => {
+    const p: Piano = { giorni: GIORNI_SETTIMANA.slice(0, 7).map((nome, i) => giornoDi(nome, [pasto("pranzo", `P${i}`, [{ nome: ["ceci neri", "cicerchie", "fagioli borlotti", "pollo", "riso", "pasta", "mela"][i] }]), pasto("cena", `C${i}`, [{ nome: "merluzzo" }])])) };
+    expect(rispettaFrequenze(p, [{ alimento: "legumi", volteSettimana: 3 }], 7).rispettato).toBe(true);
   });
 });

@@ -102,18 +102,22 @@ describe("API piano", () => {
 
   // Piano senza squilibri (così nessuna ripetizione dell'IA dipende da altro): 919 kcal a pasto, macro in linea con l'obiettivo.
   // Gruppi diversi nello stesso giorno (regola «mai due volte carne, pesce, riso, pasta, formaggio, legumi»): colazione con yogurt, pranzo con pollo e riso, cena con pesce o legumi.
-  const pastoBil = (tipo: string, pesce: boolean) => ({
-    ...pasto(tipo), proteine: 41, carboidrati: 115, grassi: 33, kcal: 919, minuti: 20,
-    ...(tipo === "colazione"
-      ? { nome: "Yogurt greco con avena", ingredienti: [{ nome: "yogurt greco", grammi: 150, categoria: "latticini" }, { nome: "avena", grammi: 40, categoria: "cereali" }] }
-      : tipo === "pranzo"
-        ? { nome: "Pollo con riso e zucchine", ingredienti: [{ nome: "pollo", grammi: 150, categoria: "carne" }, { nome: "riso", grammi: 80, categoria: "cereali" }, { nome: "zucchine", grammi: 200, categoria: "verdura" }] }
-        : pesce
-          ? { nome: "Branzino con patate e fagiolini", ingredienti: [{ nome: "branzino", grammi: 150, categoria: "pesce" }, { nome: "patate", grammi: 250, categoria: "tuberi" }, { nome: "fagiolini", grammi: 200, categoria: "verdura" }] }
-          : { nome: "Ceci con farro e spinaci", ingredienti: [{ nome: "ceci", grammi: 150, categoria: "legumi" }, { nome: "farro", grammi: 80, categoria: "cereali" }, { nome: "spinaci", grammi: 200, categoria: "verdura" }] }),
-  });
+  // `k` rende diverso ogni pasto della settimana (regola «mai lo stesso pasto»): nome e un contorno cambiano con il giorno.
+  const pastoBil = (tipo: string, pesce: boolean, k = 0) => {
+    const base = {
+      ...pasto(tipo), proteine: 41, carboidrati: 115, grassi: 33, kcal: 919, minuti: 20,
+      ...(tipo === "colazione"
+        ? { nome: "Yogurt greco con avena", ingredienti: [{ nome: "yogurt greco", grammi: 150, categoria: "latticini" }, { nome: "avena", grammi: 40, categoria: "cereali" }] }
+        : tipo === "pranzo"
+          ? { nome: "Pollo con riso e zucchine", ingredienti: [{ nome: "pollo", grammi: 150, categoria: "carne" }, { nome: "riso", grammi: 80, categoria: "cereali" }, { nome: "zucchine", grammi: 200, categoria: "verdura" }] }
+          : pesce
+            ? { nome: "Branzino con patate e fagiolini", ingredienti: [{ nome: "branzino", grammi: 150, categoria: "pesce" }, { nome: "patate", grammi: 250, categoria: "tuberi" }, { nome: "fagiolini", grammi: 200, categoria: "verdura" }] }
+            : { nome: "Ceci con farro e spinaci", ingredienti: [{ nome: "ceci", grammi: 150, categoria: "legumi" }, { nome: "farro", grammi: 80, categoria: "cereali" }, { nome: "spinaci", grammi: 200, categoria: "verdura" }] }),
+    };
+    return { ...base, nome: `${base.nome} v${k}`, ingredienti: [...base.ingredienti, { nome: `contorno${k}`, grammi: 10, categoria: "verdura" }] };
+  };
   const bilanciato = (giorniConPesce: number[]) => ({
-    giorni: GIORNI.map((nome, i) => ({ nome, pasti: ["colazione", "pranzo", "cena"].map((tipo) => (tipo === "cena" ? pastoBil(tipo, giorniConPesce.includes(i)) : { ...pastoBil(tipo, false), nome: `${tipo} ${nome}` })) })),
+    giorni: GIORNI.map((nome, i) => ({ nome, pasti: ["colazione", "pranzo", "cena"].map((tipo) => (tipo === "cena" ? pastoBil(tipo, giorniConPesce.includes(i), i) : { ...pastoBil(tipo, false, i), nome: `${tipo} ${nome}` })) })),
   });
   const conObbligo = { ...base, patologie: [], frequenze: [{ alimento: "pesce", volteSettimana: 3 }], frequenzeTassative: true };
   const giorniPesce = (piano: { giorni: { pasti: { ingredienti: { categoria?: string }[] }[] }[] }) => piano.giorni.flatMap((g, i) => (g.pasti.some((p) => p.ingredienti.some((x) => x.categoria === "pesce")) ? [i] : []));
@@ -124,7 +128,7 @@ describe("API piano", () => {
     if (!richiestaGiorno(testo)) return ok(JSON.stringify(intero));
     const nome = testo.match(/rifai SOLO il giorno (\S+),/)![1];
     const conPesce = /DEVONO comparire[^.]*pesce/.test(testo);
-    const g = { nome, pasti: ["colazione", "pranzo", "cena"].map((tipo) => (tipo === "cena" ? pastoBil(tipo, conPesce && !giornoErrato) : { ...pastoBil(tipo, false), nome: `${tipo} nuovo ${nome}` })) };
+    const g = { nome, pasti: ["colazione", "pranzo", "cena"].map((tipo) => (tipo === "cena" ? pastoBil(tipo, conPesce && !giornoErrato, 10 + GIORNI.indexOf(nome)) : { ...pastoBil(tipo, false, 10 + GIORNI.indexOf(nome)), nome: `${tipo} nuovo ${nome}` })) };
     return ok(JSON.stringify(g));
   });
   const prompts = () => crea.mock.calls.map((c) => c[0].messages[0].content as string);
@@ -143,8 +147,8 @@ describe("API piano", () => {
     // nessun piatto alterato: ogni cena è quella con il pesce o quella con il pollo, intera
     for (const g of dati.piano.giorni) {
       const cena = g.pasti.find((p: { tipo: string }) => p.tipo === "cena");
-      expect(["Branzino con patate e fagiolini", "Ceci con farro e spinaci"]).toContain(cena.nome);
-      expect(cena.ingredienti).toHaveLength(3);
+      expect(/^(Branzino con patate e fagiolini|Ceci con farro e spinaci) v\d+$/.test(cena.nome)).toBe(true);
+      expect(cena.ingredienti).toHaveLength(4); // 3 ingredienti del piatto + il contorno che lo rende diverso dagli altri giorni
     }
   });
 
@@ -203,9 +207,9 @@ describe("API piano", () => {
       if (!richiestaGiorno(testo)) return ok(JSON.stringify(bilanciato([])));
       const nome = testo.match(/rifai SOLO il giorno (\S+),/)![1];
       const cena = ++n % 2 === 1
-        ? { ...pastoBil("cena", true), nome: "Branzino e pollo con patate", ingredienti: [...pastoBil("cena", true).ingredienti, { nome: "pollo", grammi: 100, categoria: "carne" }] }  // insensato
-        : pastoBil("cena", true);
-      return ok(JSON.stringify({ nome, pasti: [{ ...pastoBil("colazione", false), nome: `c ${nome}` }, { ...pastoBil("pranzo", false), nome: `p ${nome}` }, cena] }));
+        ? { ...pastoBil("cena", true, 20), nome: "Branzino e pollo con patate", ingredienti: [...pastoBil("cena", true, 20).ingredienti, { nome: "pollo", grammi: 100, categoria: "carne" }] }  // insensato
+        : pastoBil("cena", true, 20 + GIORNI.indexOf(nome));
+      return ok(JSON.stringify({ nome, pasti: [{ ...pastoBil("colazione", false, 20 + GIORNI.indexOf(nome)), nome: `c ${nome}` }, { ...pastoBil("pranzo", false, 20 + GIORNI.indexOf(nome)), nome: `p ${nome}` }, cena] }));
     });
     const dati = await (await chiama(conObbligo)).json();
     expect(giorniPesce(dati.piano)).toEqual([1, 3, 5]);

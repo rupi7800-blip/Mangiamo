@@ -1,5 +1,5 @@
 import type { Piano } from "./schema";
-import { alimentiInComune, gruppoDiNome, PAROLE_FORMAGGI } from "./qualita";
+import { alimentiInComune, gruppoDiNome, PAROLE_FORMAGGI, usoIngredientiPrincipali } from "./qualita";
 
 /**
  * Frequenze obbligatorie: un alimento deve comparire in esattamente N giorni del piano.
@@ -21,15 +21,17 @@ export const giorniDistribuiti = (k: number, n: number): number[] =>
 
 const testoIngrediente = (i: { nome: string; categoria?: string }) => `${i.nome} ${i.categoria ?? ""}`.toLowerCase();
 const FORMAGGI = PAROLE_FORMAGGI;
+/** Tutti i legumi che si trovano facilmente (anche senza la categoria), come espressioni: "fagiolini" sono verdura e non contano. */
+export const LEGUMI = ["legum", "ceci(?![a-z])", "cicerchi", "lenticchi", "fagioli(?![a-z])", "fagiolo(?![a-z])", "borlotti", "cannellini", "piselli", "fave(?![a-z])", "lupini", "edamame", "azuki", "roveja"];
 /** Parole da cercare per un alimento richiesto: i nomi generici (formaggi, uovo…) comprendono i prodotti veri. */
 const termini = (chiave: string): string[] => {
   if (chiave === "formaggi" || chiave === "formaggio") return FORMAGGI;
   if (chiave === "uovo") return ["uova", "uovo"];
-  if (chiave === "legume") return ["legum"];
+  if (chiave === "legumi" || chiave === "legume") return LEGUMI; // qualsiasi legume che si trova in commercio
   if (chiave === "pesci") return ["pesce"];
   return [chiave];
 };
-export const pastoHa = (p: Pasto, chiave: string): boolean => { const t = termini(chiave); return p.ingredienti.some((i) => { const x = testoIngrediente(i); return t.some((w) => x.includes(w)); }); };
+export const pastoHa = (p: Pasto, chiave: string): boolean => { const t = termini(chiave); return p.ingredienti.some((i) => { const x = testoIngrediente(i); return t.some((w) => (t === LEGUMI ? new RegExp(w).test(x) : x.includes(w))); }); };
 export const giornoHa = (g: Giorno, chiave: string): boolean => g.pasti.some((p) => pastoHa(p, chiave));
 const giorniCon = (piano: Piano, chiave: string): number[] => piano.giorni.flatMap((g, i) => (giornoHa(g, chiave) ? [i] : []));
 const chiaveDi = (a: string) => a.trim().toLowerCase();
@@ -291,7 +293,9 @@ function costruisciDaCapo(piano: Piano, frequenze: Frequenza[], giorni: number, 
   // si preferisce un piatto che non ripete alimenti già presenti negli altri pasti dello stesso giorno, poi quello meno usato
   const piuNuovo = (lista: Pasto[], d: number, i: number) => {
     const altri = nuovo.giorni[d].pasti.filter((_, j) => j !== i);
-    return [...lista].sort((a, b) => alimentiInComune(a, altri) - alimentiInComune(b, altri) || (usati.get(a.nome) ?? 0) - (usati.get(b.nome) ?? 0))[0];
+    const tutti = nuovo.giorni.flatMap((g) => g.pasti);
+    // poi si preferisce l'ingrediente principale meno usato nel piano (varietà: tutti i legumi, tutte le carni, tutti i pesci), poi il piatto meno usato
+    return [...lista].sort((a, b) => alimentiInComune(a, altri) - alimentiInComune(b, altri) || usoIngredientiPrincipali(a, tutti) - usoIngredientiPrincipali(b, tutti) || (usati.get(a.nome) ?? 0) - (usati.get(b.nome) ?? 0))[0];
   };
   const metti = (d: number, i: number, dalla: Pasto) => {
     const attuale = piano.giorni[d].pasti[i];

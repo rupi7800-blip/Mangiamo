@@ -26,6 +26,8 @@ button:disabled{opacity:.5}
 .spesa li{list-style:none;padding:6px 0;border-bottom:1px solid #eee}
 .spesa ul{padding:0;margin:0}
 .fatto{text-decoration:line-through;color:#888}
+.nucleo{margin:10px 0;padding:10px;border:1px solid var(--bordo);border-radius:10px;display:flex;flex-direction:column;gap:6px}
+.nucleo .chips{display:flex;flex-wrap:wrap;gap:6px}
 @media (max-width:520px){body{padding:8px}label{flex-basis:45%}label.spunta{flex-basis:auto}}
 @media print{form,.schede,button{display:none!important}body{background:#fff}}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}

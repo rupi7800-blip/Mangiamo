@@ -7,6 +7,7 @@ import { sommaConsumo, type Consumi, type Scelte } from "@/lib/modelli";
 import { riepilogoFabbisogno } from "@/lib/fabbisogno";
 import PannelloIA, { type Registro } from "./PannelloIA";
 import ListaSpesa from "./ListaSpesa";
+import ScegliPersone from "./ScegliPersone";
 import RipartoPasti from "./RipartoPasti";
 import Esporta from "./Esporta";
 import EditorPasto from "./EditorPasto";
@@ -19,7 +20,7 @@ import { descriviCosto, formattaEuro, riepilogoCosto, sommaCosti } from "@/lib/s
 import { inTesto, ripartoPredefinito } from "@/lib/riparto";
 import { descriviProdotto, type ProdottoSpesa } from "@/lib/prodotti";
 import {
-  budgetDi, costruisciCorpo, giorniValidi, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
+  budgetDi, costruisciCorpo, giorniValidi, membriDelNucleo, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
 } from "@/lib/famiglia";
 
 const CHIAVE = "mangiamo-chiave-ia";
@@ -64,6 +65,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const [errore, setErrore] = useState("");
   const [vista, setVista] = useState<"piano" | "spesa" | "famiglia">("piano");
   const [presi, setPresi] = useState<string[]>([]);
+  const [sceltaPersone, setSceltaPersone] = useState(false); // «Scelgo le persone» (la scelta vera sta nel campo incluso di ogni persona)
   const [editor, setEditor] = useState<{ giorno: number; indice: number | null } | null>(null); // pasto in modifica (indice null = nuovo)
   const inCorso = useRef(false);
 
@@ -165,6 +167,11 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   });
 
   const modifica = (id: string, f: (m: Membro) => Membro) => setMembri((p) => p.map((m) => (m.id === id ? f(m) : m)));
+  // Chi fa parte del piano e della spesa della famiglia: tutto il nucleo o le persone scelte.
+  const nucleo = membriDelNucleo(membri);
+  const scelti = sceltaPersone || nucleo.length < membri.length;
+  const includi = (id: string, incluso: boolean) => modifica(id, (m) => ({ ...m, dati: { ...m.dati, incluso } }));
+  const tuttoIlNucleo = () => { setSceltaPersone(false); setMembri((p) => p.map((m) => (m.dati.incluso === false ? { ...m, dati: { ...m.dati, incluso: true } } : m))); };
   const agg = <K extends keyof Dati>(campo: K, v: Dati[K]) => modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, [campo]: v } }));
 
   function aggiungi(e: React.FormEvent) {
@@ -201,7 +208,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     setEditor(null);
     inCorso.current = true; setErrore(""); setPresi([]);
     try {
-      for (const m of tutti ? membri : [attivo]) if (!(await creaPer(m))) break;
+      for (const m of tutti ? nucleo : [attivo]) if (!(await creaPer(m))) break;
       setVista("piano");
     } finally { inCorso.current = false; }
   }
@@ -230,7 +237,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   };
   const salvaPastoUtente = (giorno: number, indice: number | null, pasto: Pasto) =>
     cambiaPiano((p) => (indice === null ? aggiungiPasto(p, giorno, pasto) : sostituisciPastoNelPiano(p, giorno, indice, pasto)));
-  const conPiano = membri.filter((m) => m.esito);
+  const conPiano = nucleo.filter((m) => m.esito);
   const spesaFamiglia = unisciSpesa(conPiano.map((m) => (m.esito as Esito).spesa));
   const cambiaProdotti = (id: string, prodotti: ProdottoSpesa[]) =>
     modifica(id, (m) => ({ ...m, dati: { ...m.dati, prodotti } }));
@@ -246,7 +253,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     return { nome: m.nome, piano: e.piano, obiettivo: e.obiettivo, costo: riepilogoCosto(e.piano, budgetDi(m.dati)), avvisi: e.avvisi };
   });
   const inFamiglia = vistaAttiva === "famiglia" && membri.length > 1;
-  const prodottiEsp = (vistaAttiva === "famiglia" ? membri : [attivo]).flatMap((m) =>
+  const prodottiEsp = (vistaAttiva === "famiglia" ? nucleo : [attivo]).flatMap((m) =>
     m.dati.prodotti.map((p) => ({ testo: descriviProdotto(p), preso: !!p.preso, ...(inFamiglia ? { di: m.nome } : {}) })));
   const vociEsp = vistaAttiva === "famiglia" ? spesaFamiglia : esito?.spesa ?? [];
   const listaEsp: ListaEsportata | undefined = vociEsp.length || prodottiEsp.length ? {
@@ -313,6 +320,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <label>Aggiungi una persona <input value={nuovoNome} maxLength={30} onChange={(e) => setNuovoNome(e.target.value)} placeholder="Nome" /></label>
           <button className="sec" type="submit">Aggiungi</button>
         </form>
+        {membri.length > 1 && <ScegliPersone id="famiglia" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
         <p className="macro">{archivio.condiviso ? "I dati sono condivisi con le persone della tua famiglia che hanno un accesso." : "I dati restano su questo dispositivo."} Ogni persona ha il proprio profilo, la propria alimentazione e il proprio piano.</p>
       </fieldset>
 
@@ -375,8 +383,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           {lavoro === attivo.id ? "Preparo il piano…" : `Crea il piano per ${attivo.nome}`}
         </button>
         {membri.length > 1 && (
-          <button type="button" className="invio sec" style={{ marginTop: 8 }} disabled={occupato || membri.some((m) => m.dati.pasti.length === 0)} onClick={() => crea(true)}>
-            {occupato && lavoro !== "pasto" ? "Preparo i piani…" : "Crea i piani per tutta la famiglia"}
+          <button type="button" className="invio sec" style={{ marginTop: 8 }} disabled={occupato || nucleo.length === 0 || nucleo.some((m) => m.dati.pasti.length === 0)} onClick={() => crea(true)}>
+            {occupato && lavoro !== "pasto" ? "Preparo i piani…" : scelti ? `Crea i piani per le persone scelte (${nucleo.length})` : "Crea i piani per tutta la famiglia"}
           </button>
         )}
         {membri.length > 1 && (
@@ -436,6 +444,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             </div>
           ))}
 
+          {vistaAttiva === "famiglia" && <ScegliPersone id="spesa" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
+          {vistaAttiva === "famiglia" && conPiano.length === 0 && <p className="macro">{nucleo.length === 0 ? "Nessuna persona selezionata." : "Le persone incluse non hanno ancora un piano: la lista mostra solo i prodotti aggiunti a mano."}</p>}
           {vistaAttiva === "famiglia" && conPiano.length > 0 && (
             <div className="scheda">
               {conPiano.map((m) => (
@@ -453,8 +463,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
                 ? (conPiano.length > 0 && <CostoFamiglia righe={costiPersone.map((c) => ({ nome: c.nome, settimanale: c.r.settimanale }))} totale={costoFamiglia} />)
                 : (costoAttivo && <CostoSpesa r={costoAttivo} />)}
               totaleTesto={vistaAttiva === "famiglia" ? (conPiano.length > 0 ? formattaEuro(costoFamiglia.settimanale) : undefined) : (costoAttivo ? formattaEuro(costoAttivo.totale) : undefined)}
-              persone={membri.map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
-              attivoId={attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi}
+              persone={(vistaAttiva === "famiglia" ? nucleo : membri).map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
+              attivoId={vistaAttiva === "famiglia" && !nucleo.some((m) => m.id === attivo.id) ? nucleo[0]?.id ?? attivo.id : attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi}
             />
           )}
           <Esporta nomeApp={NOME_APP} persone={personeEsp} lista={listaEsp} famiglia={vistaAttiva === "famiglia"} />

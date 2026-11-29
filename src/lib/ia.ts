@@ -31,7 +31,7 @@ const REGOLE_QUALITA = `Regole di qualità, da rispettare sempre:
 - Pranzo e cena completi ed equilibrati: UNA sola fonte proteica principale (carne, pesce, uova oppure legumi), un carboidrato (pasta, riso, cereali, patate, pane), verdure e un grasso buono (olio extravergine, frutta secca). Mai due fonti proteiche animali nello stesso piatto (per esempio manzo e pollo, o carne e pesce), né carne con legumi.
 - Colazione, spuntino e merenda leggeri: frutta, yogurt, latte o alternative vegetali, cereali integrali, frutta secca, pane.
 - Porzioni realistiche in grammi (per esempio 150 g di pesce o carne, 70-90 g di pasta o riso a crudo, 200 g di verdure). Da 3 a 7 ingredienti per piatto, condimenti compresi.
-- Varietà: non ripetere lo stesso piatto più di 2 volte nella settimana e alterna le fonti proteiche.
+- Varietà: MAI lo stesso pasto due volte nella settimana. Ogni piatto è diverso da tutti gli altri del piano, anche a colazione, spuntino e merenda: non basta cambiare il nome, cambia ingredienti principali e abbinamenti (per esempio non «Riso con lenticchie e verdure» in due pasti). Alterna le fonti proteiche.
 - MAI nello stesso giorno, in pasti diversi, due volte lo stesso gruppo tra questi: carne, pesce, riso, pasta, formaggio, legumi, tonno o altro pesce in scatola (per esempio niente carne a pranzo e a cena, anche se diversa come pollo e manzo; niente pasta o riso a pranzo e a cena; niente formaggio in due pasti). Pranzo e cena hanno quindi gruppi diversi: per esempio carne a pranzo e pesce o legumi a cena, riso a pranzo e patate o pasta a cena. Per quanto possibile non ripetere nel giorno nemmeno altri alimenti uguali. Olio, sale, spezie e limone non contano.
 - Rispetta alimentazione, condizioni di salute, ingredienti disponibili e frequenze indicate. Non aggiungere o togliere ingredienti a un piatto per rispettare una regola: scegli un piatto adatto.`;
 
@@ -43,6 +43,9 @@ Non sostituisci medico o dietista. Rispondi SOLO con JSON valido e compatto (una
 {"giorni":[{"nome":"Lunedì","pasti":[${FORMATO_PASTO}]}]}
 ${NOTE_FORMATO}
 ${REGOLE_QUALITA}`;
+
+/** Per «legumi» vale ogni legume che si trova facilmente in commercio. */
+export const ELENCO_LEGUMI = "Per «legumi» vale qualsiasi legume che si trova facilmente in commercio: fagioli borlotti, cannellini, neri e rossi, ceci, ceci neri, piselli, lenticchie (rosse, verdi, nere), cicerchie, fave, lupini, edamame. Usali tutti, variando il legume da un pasto all'altro (i fagiolini sono verdura, non legumi), e mai lo stesso piatto due volte.";
 
 /** Regole su dove mettere gli alimenti obbligatori: pasti principali per primi, poi colazione, per ultimi spuntino e merenda. L'IA ragiona sulla distribuzione. */
 export function gerarchiaObblighi(r: Richiesta): string {
@@ -83,6 +86,7 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
           `in giorni ben distanziati scelti da te (come ingrediente principale di un piatto adatto, mai come aggiunta a un piatto già scelto) e in nessun altro giorno (condizione non negoziabile).`;
     }),
     r.frequenzeTassative ? gerarchiaObblighi(r) : "",
+    r.frequenze.some((f) => /^legum[ei]$/i.test(f.alimento.trim())) ? ELENCO_LEGUMI : "",
     avvisiPrecedenti.length
       ? `Il piano precedente aveva questi problemi, correggili:\n- ${avvisiPrecedenti.map((a) => a.testo).join("\n- ")}`
       : "",

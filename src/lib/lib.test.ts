@@ -33,7 +33,9 @@ describe("bilancio", () => {
   // un solo alimento del gruppo per giorno: l'alimento sta nella cena, colazione e pranzo hanno cibi diversi
   const tre = (nome: string) => ["colazione", "pranzo", "cena"].map((tipo) => ({ ...pasto(920, nome, 40, 100, 40), tipo, ingredienti: [{ nome: tipo === "cena" ? nome : tipo === "pranzo" ? "mela" : "avena", grammi: 100 }] }));
   it("nessun avviso grave se il piano è in linea", () => {
-    const a = analizzaPiano(settimana(tre("pesce")), r, obiettivo);
+    // ogni giorno ha pasti diversi (regola «mai lo stesso pasto nella settimana»)
+    const piano = { giorni: GIORNI_SETTIMANA.map((nome, i) => ({ nome, pasti: tre("pesce").map((p) => ({ ...p, nome: `${p.nome} ${p.tipo} ${i}`, ingredienti: [...p.ingredienti, { nome: `contorno ${i}`, grammi: 50 }] })) })) };
+    const a = analizzaPiano(piano, r, obiettivo);
     expect(a.filter((x) => x.gravita !== "info")).toEqual([]);
   });
   it("segnala calorie sotto il metabolismo basale e frequenze mancanti", () => {
@@ -169,7 +171,7 @@ describe("chiave IA", () => {
   });
 });
 
-import { costruisciCorpo, DATI_INIZIALI, giorniValidi, leggiFamiglia, nuovoMembro, unisciSpesa } from "./famiglia";
+import { costruisciCorpo, DATI_INIZIALI, giorniValidi, leggiFamiglia, membriDelNucleo, nuovoMembro, unisciSpesa } from "./famiglia";
 import { kcalPerPasto } from "./nutrition";
 describe("famiglia", () => {
   it("il modulo di partenza produce una richiesta valida", () => {
@@ -194,6 +196,31 @@ describe("famiglia", () => {
     a.dati.patologie.push("diabete");
     expect(b.dati.patologie).toEqual([]);
     expect(a.id).not.toBe(b.id);
+  });
+  it("nucleo: di partenza sono incluse tutte le persone; chi è escluso dalla selezione non fa parte di piano e spesa", () => {
+    const a = nuovoMembro("Anna"), b = nuovoMembro("Luca"), c = nuovoMembro("Sara");
+    expect(a.dati.incluso).toBe(true);
+    expect(membriDelNucleo([a, b, c]).map((m) => m.nome)).toEqual(["Anna", "Luca", "Sara"]);
+    const senzaLuca = [a, { ...b, dati: { ...b.dati, incluso: false } }, c];
+    expect(membriDelNucleo(senzaLuca).map((m) => m.nome)).toEqual(["Anna", "Sara"]);
+    expect(membriDelNucleo(senzaLuca.map((m) => ({ ...m, dati: { ...m.dati, incluso: false } })))).toEqual([]);
+  });
+  it("la selezione si salva e si rilegge; i dati vecchi senza il campo includono tutti", () => {
+    const a = nuovoMembro("Anna"), b = { ...nuovoMembro("Luca") };
+    b.dati = { ...b.dati, incluso: false };
+    const l = leggiFamiglia(JSON.stringify({ membri: [a, b], attivo: a.id }));
+    expect(l?.membri.map((m) => m.dati.incluso)).toEqual([true, false]);
+    const vecchio = JSON.parse(JSON.stringify(a)); delete vecchio.dati.incluso;
+    expect(leggiFamiglia(JSON.stringify({ membri: [vecchio], attivo: a.id }))?.membri[0].dati.incluso).toBe(true);
+  });
+  it("la selezione non entra nella richiesta al server", () => {
+    expect(costruisciCorpo({ ...DATI_INIZIALI, incluso: false })).not.toHaveProperty("incluso");
+  });
+  it("la spesa della famiglia somma solo le persone incluse", () => {
+    const voci = [[{ nome: "riso", grammi: 100, giaDisponibile: false }], [{ nome: "riso", grammi: 200, giaDisponibile: false }], [{ nome: "riso", grammi: 400, giaDisponibile: false }]];
+    const persone = [nuovoMembro("A"), { ...nuovoMembro("B"), dati: { ...DATI_INIZIALI, incluso: false } }, nuovoMembro("C")];
+    const scelte = voci.filter((_, i) => persone[i].dati.incluso !== false);
+    expect(unisciSpesa(scelte)[0].grammi).toBe(500);
   });
   it("scarta dati salvati rovinati", () => {
     expect(leggiFamiglia("non json")).toBeNull();

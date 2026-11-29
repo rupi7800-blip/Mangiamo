@@ -103,6 +103,14 @@ export const alimentiInComune = (p: Pasto, altri: Pasto[]): number => {
   return [...mio].filter((a) => loro.has(a)).length;
 };
 const gruppiDelPasto = (p: Pasto): Set<string> => new Set(p.ingredienti.map((i) => (chiaveAlimento(i) ? gruppoDiNome(i.nome, i.categoria) : null)).filter((x): x is string => !!x));
+/** Nomi degli ingredienti principali di un piatto (quelli che appartengono a un gruppo: pollo, ceci, riso…). */
+export const nomiDiGruppo = (p: Pasto): string[] => p.ingredienti.filter((i) => chiaveAlimento(i) && gruppoDiNome(i.nome, i.categoria)).map((i) => i.nome.trim().toLowerCase());
+/** Quante volte, nei pasti dati, compaiono gli ingredienti principali di un piatto: più è basso, più il piatto porta varietà. */
+export const usoIngredientiPrincipali = (p: Pasto, nelPiano: Pasto[]): number => {
+  const uso = new Map<string, number>();
+  for (const x of nelPiano) for (const n of nomiDiGruppo(x)) uso.set(n, (uso.get(n) ?? 0) + 1);
+  return nomiDiGruppo(p).reduce((t, n) => t + (uso.get(n) ?? 0), 0);
+};
 /** Quanti gruppi (carne, pesce, riso, pasta, formaggio, legumi, pesce in scatola) un piatto ha in comune con altri pasti. */
 export const gruppiInComune = (p: Pasto, altri: Pasto[]): number => {
   const loro = new Set(altri.flatMap((x) => [...gruppiDelPasto(x)]));
@@ -128,13 +136,35 @@ export function alimentiRipetuti(g: Giorno): { alimento: string; pasti: string[]
   return [...mappa].filter(([, v]) => v.pasti.size > 1).map(([alimento, v]) => ({ alimento, pasti: [...v.pasti].map((i) => g.pasti[i].tipo), gruppo: v.gruppo }));
 }
 
+const PAROLE_VUOTE = new Set(["con", "e", "ed", "di", "al", "alla", "allo", "ai", "agli", "alle", "in", "a", "la", "il", "lo", "le", "i", "gli", "un", "una", "del", "della", "dei", "delle", "da", "su", "per"]);
+/** Il nome del piatto ridotto alle parole che contano, in ordine alfabetico: «Riso con lenticchie e verdure» = «Riso e lenticchie con verdure». */
+export const firmaNome = (p: Pasto): string => [...new Set(p.nome.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\([^)]*\)/g, " ").split(/[^a-z0-9]+/).filter((w) => w && !PAROLE_VUOTE.has(w)))].sort().join(" ");
+const firmaIngredienti = (p: Pasto): string => [...new Set(p.ingredienti.map(chiaveAlimento).filter((x): x is string => !!x))].sort().join("|");
+/** Due pasti sono lo stesso pasto se hanno lo stesso nome (a meno di parole di legame) o gli stessi ingredienti (almeno due, condimenti esclusi). Pasti scritti dall'utente esclusi. */
+export function pastiUguali(a: Pasto, b: Pasto): boolean {
+  if (a.manuale || b.manuale) return false;
+  const na = firmaNome(a);
+  if (na && na === firmaNome(b)) return true;
+  const ia = firmaIngredienti(a);
+  return ia.includes("|") && ia === firmaIngredienti(b);
+}
+/** Pasti che compaiono più volte nella settimana: per ognuno, dove (giorno e pasto). */
+export function pastiRipetuti(piano: Piano): { nome: string; dove: string[] }[] {
+  const tutti = piano.giorni.flatMap((g) => g.pasti.map((p) => ({ p, dove: `${g.nome} ${p.tipo}` }))).filter((x) => !x.p.manuale);
+  const gruppo = tutti.map((_, i) => i);
+  const radice = (i: number): number => (gruppo[i] === i ? i : (gruppo[i] = radice(gruppo[i])));
+  for (let i = 0; i < tutti.length; i++) for (let j = i + 1; j < tutti.length; j++) if (pastiUguali(tutti[i].p, tutti[j].p)) gruppo[radice(j)] = radice(i);
+  const cluster = new Map<number, number[]>();
+  tutti.forEach((_, i) => cluster.set(radice(i), [...(cluster.get(radice(i)) ?? []), i]));
+  return [...cluster.values()].filter((v) => v.length > 1).map((v) => ({ nome: tutti[v[0]].p.nome, dove: v.map((i) => tutti[i].dove) }));
+}
+
 const VIETATI: Record<string, string[]> = { vegetariana: ["carne", "pesce"], vegana: ["carne", "pesce", "uova", "latticini"] };
 
 /** Controlli di qualità sull'intero piano: piatti, dieta, calorie di ogni giorno, ripetizioni. */
 export function valutaQualita(piano: Piano, o: { alimentazione: string; kcalGiorno: number }): Rilievo[] {
   const r: Rilievo[] = [];
   const vietate = VIETATI[o.alimentazione] ?? [];
-  const nomi = new Map<string, number>();
   for (const g of piano.giorni) {
     for (const p of g.pasti) {
       r.push(...valutaPasto(p, g.nome));
@@ -142,8 +172,6 @@ export function valutaQualita(piano: Piano, o: { alimentazione: string; kcalGior
         const violate = vietate.filter((v) => categorie(p).has(v));
         if (violate.length) r.push({ gravita: "grave", testo: `${g.nome}, ${p.tipo}: «${p.nome}» contiene ${violate.join(" e ")}, non ammessi nell'alimentazione ${o.alimentazione}.` });
       }
-      const k = p.nome.trim().toLowerCase();
-      nomi.set(k, (nomi.get(k) ?? 0) + 1);
     }
     for (const x of alimentiRipetuti(g).filter((y) => y.gruppo))
       r.push({ gravita: "attenzione", testo: `${g.nome}: «${x.alimento}» compare in più pasti dello stesso giorno (${x.pasti.join(", ")}): non vanno ripetuti: scegli alimenti diversi.` });
@@ -153,6 +181,6 @@ export function valutaQualita(piano: Piano, o: { alimentazione: string; kcalGior
   }
   const altri = piano.giorni.flatMap((g) => alimentiRipetuti(g).filter((y) => !y.gruppo).map((y) => `${g.nome} ${y.alimento}`));
   if (altri.length) r.push({ gravita: "info", testo: `Alimenti ripetuti nello stesso giorno: ${altri.slice(0, 6).join("; ")}${altri.length > 6 ? "…" : ""}.` });
-  for (const [nome, n] of nomi) if (n > 2) r.push({ gravita: "info", testo: `«${nome}» compare ${n} volte nel piano.` });
+  for (const c of pastiRipetuti(piano)) r.push({ gravita: "attenzione", testo: `«${c.nome}» compare ${c.dove.length} volte nella settimana (${c.dove.join(", ")}): ogni pasto deve essere diverso.` });
   return r;
 }

@@ -8,8 +8,8 @@ import { casoComplesso, modello, scelteDaIntestazione, sommaConsumo, type Consum
 import { listaSpesa } from "@/lib/spesa";
 import { descriviObblighi, rispettaFrequenze } from "@/lib/frequenze";
 import { verificaGiorno } from "@/lib/giorno";
-import { alimentiRipetuti } from "@/lib/qualita";
-import { separaRipetizioni } from "@/lib/ripetizioni";
+import { alimentiRipetuti, pastiUguali } from "@/lib/qualita";
+import { evitaPiattiRipetuti, separaRipetizioni } from "@/lib/ripetizioni";
 
 const MAX_TENTATIVI = 3;
 export const NOTA = "Indicazioni generali, non sostituiscono il parere di medico o dietista.";
@@ -74,6 +74,8 @@ export async function POST(req: Request) {
               const duri = verificaGiorno(x.giorno, g.vincoli[d], r.pastiPerGiorno, obiettivo.kcal);
               // «Mai lo stesso alimento due volte nel giorno» vale nel limite del possibile: si riprova una volta, poi si accetta il giorno corretto negli altri aspetti.
               const ripetuti = alimentiRipetuti(x.giorno).filter((y) => y.gruppo).map((y) => `«${y.alimento}» compare in più pasti dello stesso giorno (${y.pasti.join(", ")}), usa alimenti diversi`);
+              const altriPasti = piano.giorni.flatMap((y, i) => (i === d ? [] : y.pasti));
+              for (const pz of x.giorno.pasti) if (altriPasti.some((o) => pastiUguali(o, pz))) ripetuti.push(`«${pz.nome}» è già presente in un altro giorno, proponi un piatto diverso`);
               problemi = [...duri, ...ripetuti];
               if (!duri.length && (!ripetuti.length || t === 1)) { piano = { giorni: piano.giorni.map((y, i) => (i === d ? x.giorno : y)) }; accettato = true; break; }
               if (!duri.length) candidato = x.giorno;
@@ -98,11 +100,13 @@ export async function POST(req: Request) {
       }
     }
 
-    // Regola «mai lo stesso alimento due volte nello stesso giorno»: ciò che l'IA ha lasciato si corregge con piatti interi, senza rompere gli obblighi.
+    // Regole «mai lo stesso gruppo di alimenti due volte nel giorno» e «mai lo stesso pasto nella settimana»: ciò che l'IA ha lasciato si corregge con piatti interi, senza rompere gli obblighi.
     {
-      const s = separaRipetizioni(piano, r.frequenzeTassative ? r.frequenze : [], r.giorni);
-      if (s.modificato) {
-        piano = s.piano;
+      const obblighi = r.frequenzeTassative ? r.frequenze : [];
+      const s = separaRipetizioni(piano, obblighi, r.giorni);
+      const e = evitaPiattiRipetuti(s.piano, obblighi, r.giorni);
+      if (s.modificato || e.modificato) {
+        piano = e.piano;
         avvisi = [...analizzaPiano(piano, r, obiettivo, limite), ...(r.frequenzeTassative && r.frequenze.length ? descriviObblighi(piano, r.frequenze, r.giorni).map((testo): Avviso => ({ gravita: "info", testo })) : [])];
       }
     }
