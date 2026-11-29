@@ -36,3 +36,5 @@ button:disabled{opacity:.5}
 table.consumi{border-collapse:collapse;width:100%;font-size:13px}
 table.consumi th,table.consumi td{border-bottom:1px solid var(--bordo);padding:6px 8px;text-align:left}
 table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+.spesa li{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.spesa li label{flex:1 1 auto}

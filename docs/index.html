@@ -68,6 +68,8 @@ table.consumi{border-collapse:collapse;width:100%;font-size:13px}
 table.consumi th,table.consumi td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
 table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
 .sc{overflow-x:auto}
+.spesa li{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.spesa li label{flex:1 1 auto}
 @media (max-width:520px){.obi{grid-template-columns:repeat(2,1fr)}label{flex-basis:45%}label.sp{flex-basis:auto}}
 @media (prefers-reduced-motion:no-preference){.scheda{animation:su .25s ease-out}@keyframes su{from{opacity:.4;transform:translateY(4px)}}}
 </style>
@@ -164,14 +166,24 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
     <div id="avvisi"></div>
     <div class="tab" role="tablist">
       <button type="button" role="tab" id="t1" aria-selected="true">Piano</button>
-      <button type="button" role="tab" id="t2" aria-selected="false">Spesa</button>
+      <button type="button" role="tab" id="t2" aria-selected="false">Lista della spesa</button>
       <button type="button" role="tab" id="t3" aria-selected="false">Spesa famiglia</button>
     </div>
     <div id="piano"></div>
     <div id="spesa" class="scheda spesa" hidden>
-      <p class="mu" id="spnota"></p>
+      <h4 id="titvoci" style="margin:0 0 4px"></h4>
       <ul id="elenco"></ul>
-      <div class="riga" style="margin-top:12px"><button type="button" class="sec" id="copia">Copia</button></div>
+      <h4 id="titprod" style="margin:12px 0 4px"></h4>
+      <p class="mu" id="noprod">Nessun prodotto aggiunto: scrivi qui sotto quello che ti serve (caffè, detersivo, latte 1,5 l…).</p>
+      <ul id="prodotti"></ul>
+      <form id="fp" class="riga" style="align-items:flex-end;margin-top:8px">
+        <label style="flex:2 1 160px" for="pn">Prodotto<input id="pn" maxlength="60" placeholder="es. caffè" autocomplete="off"></label>
+        <label style="flex:1 1 80px" for="pq">Quantità (facoltativa)<input id="pq" inputmode="decimal" placeholder="es. 1,5"></label>
+        <label style="flex:1 1 80px" for="pu">Unità<select id="pu" disabled><option value="">nessuna</option><option>g</option><option>kg</option><option>ml</option><option>l</option><option>pz</option></select></label>
+        <button class="sec" id="pa" style="margin-bottom:6px">Aggiungi</button>
+      </form>
+      <p class="av att" id="pm" role="alert" hidden></p>
+      <div class="riga" style="margin-top:12px"><button type="button" class="sec" id="copia">Copia</button><button type="button" class="sec" id="presi" hidden>Togli i prodotti già presi</button><button type="button" class="sec" id="stampa">Stampa</button></div>
     </div>
     <p class="nota">Indicazioni generali, non sostituiscono il parere di medico o dietista.</p>
   </section>
@@ -222,7 +234,7 @@ const TIT={estrazione:"Lettura degli alimenti",piano:"Piani e cambio pasto",revi
 const $=s=>document.querySelector(s), K="mangiamo-anteprima-chiave", KF=K+"-fam", KM=K+"-modelli", KC=K+"-consumi";
 const nf=n=>n.toLocaleString("it-IT"), euro=n=>n.toFixed(2).replace(".",",");
 const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7};
+const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7,prodotti:[]};
 const NOMI_GIORNI=["Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato","Domenica"];
 
 function basale(d){return Math.round(10*d.peso+6.25*d.alt-5*d.eta+(d.sesso==="uomo"?5:-161))}
@@ -324,7 +336,7 @@ $("#togli").onclick=()=>{try{localStorage.removeItem(K)}catch(e){}salvata="";$("
 /* ---------- Persone, memoria ---------- */
 let att=0, vista="piano", conferma=false;
 const CASA=["riso","ceci","zucchine","olio","lenticchie","pane"];
-function normalizza(m){m.d={...DEF,...m.d,pat:Array.isArray(m.d&&m.d.pat)?m.d.pat:[],pasti:Array.isArray(m.d&&m.d.pasti)&&m.d.pasti.length?m.d.pasti:DEF.pasti};
+function normalizza(m){m.d={...DEF,...m.d,pat:Array.isArray(m.d&&m.d.pat)?m.d.pat:[],pasti:Array.isArray(m.d&&m.d.pasti)&&m.d.pasti.length?m.d.pasti:DEF.pasti,prodotti:Array.isArray(m.d&&m.d.prodotti)?m.d.prodotti.filter(x=>x&&typeof x.id==="string"&&typeof x.nome==="string").slice(0,100):[]};
   ["eta","peso","alt"].forEach(c=>m.d[c]=Number(m.d[c])); if(m.d.att===undefined)m.d.att=DEF.att; if(m.d.alt===undefined||isNaN(m.d.alt))m.d.alt=DEF.alt; return m}
 MEMBRI.forEach(normalizza);
 const valida=o=>Array.isArray(o)&&o.length&&o.every(m=>m&&typeof m.nome==="string"&&m.d&&Array.isArray(m.giorni));
@@ -388,9 +400,10 @@ function voci(ms){
 }
 function mostra(){
   const m=MEMBRI[att], ha=!!m.fatto&&m.giorni.length>0, fam=MEMBRI.filter(x=>x.fatto);
-  $("#ris").hidden=!ha&&fam.length<2;
-  $("#t3").hidden=fam.length<2; $("#t1").disabled=$("#t2").disabled=!ha;
-  if(!ha&&vista!=="famiglia")vista="famiglia";
+  $("#ris").hidden=false;
+  $("#t3").hidden=MEMBRI.length<2; $("#t1").disabled=!ha; $("#t2").disabled=false;
+  if(!ha&&vista==="piano")vista="spesa";
+  if(vista==="famiglia"&&MEMBRI.length<2)vista="spesa";
   [["#t1","piano"],["#t2","spesa"],["#t3","famiglia"]].forEach(([s,v])=>$(s).setAttribute("aria-selected",vista===v));
   $("#obiet").hidden=$("#avvisi").hidden=vista==="famiglia"||!ha;
   if(ha){
@@ -405,12 +418,54 @@ function mostra(){
     <div class="m">${p.k} kcal · P ${p.p} · C ${p.c} · G ${p.g} · ${p.m} min · ${euro(p.e)} €</div>
     <div>${p.i.map(x=>esc(x[0])+" "+x[1]+" g").join(", ")}</div><div class="mu">${esc(p.pr)}</div>
     <div style="margin-top:6px"><button type="button" class="sec pic" data-g="${gi}" data-p="${pi}">Cambia pasto</button></div></div>`).join("")+`</div>`).join("");
-  const lista=voci(vista==="famiglia"?fam:[m]);
-  $("#spnota").textContent=vista==="famiglia"?"Somma dei piani di "+fam.map(x=>x.nome).join(", ")+".":"";
+  const lista=voci(vista==="famiglia"?fam:(ha?[m]:[]));  // senza piano, niente ingredienti: solo i prodotti aggiunti
+  $("#titvoci").textContent=vista==="famiglia"?"Dai piani di "+fam.map(x=>x.nome).join(", "):"Dal piano di "+m.nome;
+  $("#titvoci").hidden=$("#elenco").hidden=lista.length===0;
+  const quali=vista==="famiglia"?MEMBRI:[m], prodotti=quali.flatMap(x=>x.d.prodotti.map(q=>({q,di:MEMBRI.indexOf(x)})));
+  $("#titprod").textContent=vista==="famiglia"?"Prodotti aggiunti dalla famiglia":"I tuoi prodotti";
+  $("#noprod").hidden=prodotti.length>0;
+  $("#prodotti").innerHTML=prodotti.map(({q,di})=>`<li class="${q.preso?"fatto":""}"><label><input type="checkbox" data-pp="${esc(q.id)}" data-di="${di}" ${q.preso?"checked":""}><span>${esc(descrivi(q))}${vista==="famiglia"&&MEMBRI.length>1?" <em>("+esc(MEMBRI[di].nome)+")</em>":""}</span></label><button type="button" class="sec pic" data-togli="${esc(q.id)}" data-di="${di}" aria-label="Togli ${esc(q.nome)}">Togli</button></li>`).join("");
+  $("#pa").textContent=vista==="famiglia"?"Aggiungi a "+m.nome:"Aggiungi";
+  $("#presi").hidden=!prodotti.some(x=>x.q.preso);
+  window._prodotti=prodotti.map(x=>x.q);
   const sp=new Set([...document.querySelectorAll("#elenco input:checked")].map(i=>i.value));
   $("#elenco").innerHTML=lista.map(v=>`<li class="${sp.has(v.n)?"fatto":""}"><label><input type="checkbox" value="${esc(v.n)}" ${sp.has(v.n)?"checked":""}><span>${esc(v.n)}: ${nf(v.q)} g</span> ${v.c?"<em>(già in casa)</em>":""}</label></li>`).join("");
   window._voci=lista;
 }
+/* ---------- Prodotti dell'utente nella lista della spesa (stesse regole dell'app: src/lib/prodotti.ts) ---------- */
+const UNITA=["g","kg","ml","l","pz"];
+const descrivi=q=>[q.nome,q.quantita!==undefined?String(q.quantita).replace(".",","):"",q.quantita!==undefined?(q.unita||""):""].filter(Boolean).join(" ");
+let contaP=0; const nuovoIdP=()=>Date.now().toString(36)+"-"+(contaP++).toString(36)+Math.random().toString(36).slice(2,6);
+function preparaP(nome,q,u){
+  const n=nome.trim().replace(/\s+/g," ").slice(0,60); if(!n)return null;
+  const x=q.trim()===""?undefined:Number(q.trim().replace(",","."));
+  if(x!==undefined&&!(isFinite(x)&&x>0&&x<=100000))return null;
+  const p={id:nuovoIdP(),nome:n}; if(x!==undefined){p.quantita=x; if(UNITA.includes(u))p.unita=u} return p;
+}
+function aggiungiP(lista,p){
+  const k=x=>x.nome.toLowerCase();
+  const i=lista.findIndex(x=>k(x)===k(p)&&(x.unita||"")===(p.unita||"")&&!x.preso&&(x.quantita===undefined)===(p.quantita===undefined));
+  if(i>=0)return lista.map((x,j)=>j===i&&p.quantita!==undefined?{...x,quantita:Math.round(((x.quantita||0)+p.quantita)*1000)/1000}:x);
+  return lista.length>=100?null:[...lista,p];
+}
+const msgP=t=>{$("#pm").textContent=t;$("#pm").hidden=!t};
+$("#pq").addEventListener("input",()=>{$("#pu").disabled=!$("#pq").value.trim()});
+$("#fp").addEventListener("submit",e=>{
+  e.preventDefault(); const m=MEMBRI[att], p=preparaP($("#pn").value,$("#pq").value,$("#pu").value);
+  if(!p){msgP($("#pn").value.trim()?"La quantità deve essere un numero maggiore di zero.":"Scrivi il nome del prodotto.");return}
+  const n=aggiungiP(m.d.prodotti,p); if(!n){msgP("La lista è piena: al massimo 100 prodotti per persona.");return}
+  m.d.prodotti=n; $("#pn").value=$("#pq").value=$("#pu").value=""; $("#pu").disabled=true; msgP(""); salvaFam(); mostra();
+});
+$("#prodotti").addEventListener("click",e=>{
+  const b=e.target.closest("[data-togli]"); if(!b)return;
+  const m=MEMBRI[+b.dataset.di]; m.d.prodotti=m.d.prodotti.filter(q=>q.id!==b.dataset.togli); salvaFam(); mostra();
+});
+$("#prodotti").addEventListener("change",e=>{
+  const c=e.target.closest("[data-pp]"); if(!c)return;
+  const m=MEMBRI[+c.dataset.di]; m.d.prodotti=m.d.prodotti.map(q=>q.id===c.dataset.pp?{...q,preso:c.checked||undefined}:q); salvaFam(); mostra();
+});
+$("#presi").onclick=()=>{(vista==="famiglia"?MEMBRI:[MEMBRI[att]]).forEach(m=>{m.d.prodotti=m.d.prodotti.filter(q=>!q.preso)});salvaFam();mostra()};
+$("#stampa").onclick=()=>{try{window.print()}catch(e){}};
 function crea(tutti){
   const quali=tutti?MEMBRI:[MEMBRI[att]], senza=quali.filter(m=>!fabbisogno(m.d));
   if(senza.length){$("#msg").textContent="Controlla i dati di "+senza.map(m=>m.nome).join(", ")+": età da 14 anni, peso e altezza validi.";return}
@@ -428,7 +483,7 @@ $("#nome").addEventListener("input",()=>{
 });
 $("#agg").onclick=()=>{
   const nome=$("#nuovo").value.trim().slice(0,30)||"Persona "+(MEMBRI.length+1), base=JSON.parse(JSON.stringify(MEMBRI[0]));
-  base.nome=nome; base.fatto=false; base.d={...DEF,pat:[],pasti:[...DEF.pasti]}; base.giorni=JSON.parse(JSON.stringify(base.tpl||base.giorni)); delete base.tpl; delete base.alt0;
+  base.nome=nome; base.fatto=false; base.d={...DEF,pat:[],pasti:[...DEF.pasti],prodotti:[]}; base.giorni=JSON.parse(JSON.stringify(base.tpl||base.giorni)); delete base.tpl; delete base.alt0;
   MEMBRI.push(base); att=MEMBRI.length-1; $("#nuovo").value=""; conferma=false; vista="piano"; salvaFam(); carica();
   $("#msg").textContent=nome+" è stata aggiunta: inserisci i suoi dati e premi «Crea il piano».";
 };
@@ -448,7 +503,7 @@ $("#piano").addEventListener("click",e=>{
 $("#t1").onclick=()=>{vista="piano";mostra()}; $("#t2").onclick=()=>{vista="spesa";mostra()}; $("#t3").onclick=()=>{vista="famiglia";mostra()};
 $("#elenco").addEventListener("change",e=>e.target.closest("li").classList.toggle("fatto",e.target.checked));
 $("#copia").onclick=async()=>{
-  const t=window._voci.filter(v=>!v.c).map(v=>`${v.n}: ${v.q} g`).join("\n");
+  const t=[...window._voci.filter(v=>!v.c).map(v=>`${v.n}: ${v.q} g`),...window._prodotti.filter(q=>!q.preso).map(descrivi)].join("\n");
   try{await navigator.clipboard.writeText(t);$("#copia").textContent="Copiato"}catch(x){$("#copia").textContent="Seleziona e copia a mano"}
 };
 disegnaModelli(); disegnaConsumi(); statoChiave();
