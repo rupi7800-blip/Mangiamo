@@ -137,6 +137,107 @@ export type EsitoFrequenze = {
   contraddittorio: boolean;
 };
 
+/** Flusso massimo (Edmonds-Karp) su un grafo piccolo; restituisce il flusso passato su ogni arco. */
+function flussoMassimo(nodi: number, archi: { da: number; a: number; cap: number }[], s: number, t: number): number[] {
+  const verso: number[] = [], cap: number[] = [], adj: number[][] = Array.from({ length: nodi }, () => []);
+  for (const e of archi) { adj[e.da].push(verso.length); verso.push(e.a); cap.push(e.cap); adj[e.a].push(verso.length); verso.push(e.da); cap.push(0); }
+  for (;;) {
+    const prec = new Array<number>(nodi).fill(-1), visto = new Array<boolean>(nodi).fill(false);
+    visto[s] = true;
+    const coda = [s];
+    for (let q = 0; q < coda.length && !visto[t]; q++) {
+      for (const e of adj[coda[q]]) if (cap[e] > 0 && !visto[verso[e]]) { visto[verso[e]] = true; prec[verso[e]] = e; coda.push(verso[e]); }
+    }
+    if (!visto[t]) break;
+    for (let v = t; v !== s; v = verso[prec[v] ^ 1]) { cap[prec[v]] -= 1; cap[prec[v] ^ 1] += 1; }
+  }
+  return archi.map((_, i) => cap[2 * i + 1]);
+}
+
+/**
+ * Costruisce i pasti principali (pranzo e cena) assegnando a ciascun alimento obbligatorio i suoi giorni,
+ * un piatto intero per volta: serve quando gli alimenti sono tanti (per esempio 14 per 14 pasti) e i piccoli spostamenti non bastano.
+ * Usa solo piatti già nel piano o forniti da `candidati`; mai ingredienti aggiunti o tolti.
+ */
+function costruisciDaCapo(piano: Piano, frequenze: Frequenza[], giorni: number, opz: OpzioniFrequenze): Piano | null {
+  if (!opz.candidati) return null;
+  const candidati = opz.candidati;
+  const R = regole(piano, frequenze, giorni), n = piano.giorni.length;
+  const profilo = (m: Pasto) => R.flatMap((r, i) => (pastoHa(m, r.chiave) ? [i] : []));
+  const cache = new Map<string, Pasto[]>();
+  // piatti con quell'unico alimento obbligatorio (ri) oppure senza nessuno (null)
+  const archivio = (tipo: string, ri: number | null): Pasto[] => {
+    const chiave = `${tipo}|${ri}`;
+    const gia = cache.get(chiave);
+    if (gia) return gia;
+    const dalPiano = piano.giorni.flatMap((g) => g.pasti.filter((m) => m.tipo === tipo));
+    const visti = new Set<string>();
+    const out = [...dalPiano, ...candidati(tipo, ri === null ? "" : R[ri].alimento, [])].filter((m) => {
+      const pr = profilo(m);
+      const ok = ri === null ? pr.length === 0 : pr.length === 1 && pr[0] === ri;
+      if (!ok || visti.has(m.nome)) return false;
+      visti.add(m.nome);
+      return true;
+    });
+    cache.set(chiave, out);
+    return out;
+  };
+  const principali = (g: Giorno) => g.pasti.flatMap((m, i) => (m.tipo === "pranzo" || m.tipo === "cena" ? [i] : []));
+  const attive = R.map((r, i) => ({ r, i })).filter((x) => x.r.k > 0);
+  // grafo: 0 = sorgente, 1 = pozzo, poi regole, poi (regola, giorno), poi pasti principali
+  const nodoRegola = (a: number) => 2 + a;
+  const nodoRG = (a: number, d: number) => 2 + attive.length + a * n + d;
+  const slot: { d: number; i: number }[] = [];
+  piano.giorni.forEach((g, d) => principali(g).forEach((i) => slot.push({ d, i })));
+  const nodoSlot = (x: number) => 2 + attive.length + attive.length * n + x;
+  const archi: { da: number; a: number; cap: number; tipo: "rg" | "slot"; a_: number; d_: number; x_?: number }[] = [];
+  attive.forEach(({ r, i }, a) => {
+    archi.push({ da: 0, a: nodoRegola(a), cap: r.k, tipo: "rg", a_: a, d_: -1 });
+    const base = giorniDistribuiti(r.k, n);
+    const ordine = Array.from({ length: n }, (_, d) => d).sort((x, y) => Number(base.includes(y)) - Number(base.includes(x)));
+    for (const d of ordine) {
+      const possibili = slot.map((sl, x) => ({ sl, x })).filter(({ sl }) => sl.d === d && archivio(piano.giorni[d].pasti[sl.i].tipo, i).length > 0);
+      if (!possibili.length) continue;
+      archi.push({ da: nodoRegola(a), a: nodoRG(a, d), cap: 1, tipo: "rg", a_: a, d_: d });
+      for (const { x } of possibili) archi.push({ da: nodoRG(a, d), a: nodoSlot(x), cap: 1, tipo: "slot", a_: a, d_: d, x_: x });
+    }
+  });
+  slot.forEach((_, x) => archi.push({ da: nodoSlot(x), a: 1, cap: 1, tipo: "slot", a_: -1, d_: -1 }));
+  const richiesti = attive.reduce((t, x) => t + x.r.k, 0);
+  const flusso = flussoMassimo(2 + attive.length + attive.length * n + slot.length, archi, 0, 1);
+  const passato = archi.reduce((t, e, k) => t + (e.da === 0 ? flusso[k] : 0), 0);
+  if (passato < richiesti) return null;
+
+  const nuovo = clone(piano);
+  const assegnati = new Map<number, number>(); // pasto (indice di slot) -> regola
+  const alimentiDelGiorno: Set<number>[] = Array.from({ length: n }, () => new Set<number>());
+  archi.forEach((e, k) => {
+    if (flusso[k] === 1 && e.tipo === "slot" && e.x_ !== undefined) { assegnati.set(e.x_, attive[e.a_].i); alimentiDelGiorno[e.d_].add(attive[e.a_].i); }
+  });
+  const usati = new Map<string, number>();
+  const piuNuovo = (lista: Pasto[]) => [...lista].sort((a, b) => (usati.get(a.nome) ?? 0) - (usati.get(b.nome) ?? 0))[0];
+  const metti = (d: number, i: number, dalla: Pasto) => {
+    const attuale = piano.giorni[d].pasti[i];
+    nuovo.giorni[d].pasti[i] = dalla.nome === attuale.nome ? clone(attuale) : scalaAlleCalorie(dalla, attuale.kcal);
+    usati.set(dalla.nome, (usati.get(dalla.nome) ?? 0) + 1);
+  };
+  for (const [x, ri] of assegnati) {
+    const { d, i } = slot[x];
+    metti(d, i, piuNuovo(archivio(piano.giorni[d].pasti[i].tipo, ri)));
+  }
+  for (let d = 0; d < n; d++) {
+    for (let i = 0; i < piano.giorni[d].pasti.length; i++) {
+      if ([...assegnati.keys()].some((x) => slot[x].d === d && slot[x].i === i)) continue;
+      const m = piano.giorni[d].pasti[i];
+      if (profilo(m).every((r) => alimentiDelGiorno[d].has(r))) { usati.set(m.nome, (usati.get(m.nome) ?? 0) + 1); continue; }
+      const neutri = archivio(m.tipo, null);
+      if (!neutri.length) return null;
+      metti(d, i, piuNuovo(neutri));
+    }
+  }
+  return frequenzeRispettate(nuovo, frequenze, giorni) ? nuovo : null;
+}
+
 /**
  * Riorganizza il piano perché ogni alimento compaia nel numero esatto di giorni richiesto, senza alterare piatti.
  * Mosse, tenute solo se migliorano la situazione senza peggiorare nessun altro obbligo:
@@ -244,15 +345,18 @@ export function rispettaFrequenze(piano: Piano, frequenze: Frequenza[], giorni: 
     if (!cambiato) break;
   }
 
-  const rispettato = frequenzeRispettate(p, frequenze, giorni);
-  const giorniDaRifare = p.giorni.flatMap((g, d) => (giornoRispetta(g, vincoli[d]) ? [] : [d]));
+  // se i piccoli spostamenti non bastano (per esempio con molti alimenti obbligatori), si assegnano gli alimenti ai pasti da capo
+  const costruito = frequenzeRispettate(p, frequenze, giorni) ? null : costruisciDaCapo(piano, frequenze, giorni, opz);
+  const finale = costruito ?? p;
+  const rispettato = frequenzeRispettate(finale, frequenze, giorni);
+  const giorniDaRifare = finale.giorni.flatMap((g, d) => (giornoRispetta(g, vincoli[d]) ? [] : [d]));
   const note = R.flatMap((r) => {
-    const dopo = giorniCon(p, r.chiave), prima = giorniCon(piano, r.chiave);
+    const dopo = giorniCon(finale, r.chiave), prima = giorniCon(piano, r.chiave);
     if (dopo.join() === prima.join() || dopo.length !== r.k) return [];
     return [r.k === 0 ? `Obbligo rispettato: «${r.alimento}» non compare in nessun giorno.`
-      : `Obbligo rispettato: «${r.alimento}» compare in esattamente ${r.k} ${r.k === 1 ? "giorno" : "giorni"} (${dopo.map((d) => p.giorni[d].nome).join(", ")}).`];
+      : `Obbligo rispettato: «${r.alimento}» compare in esattamente ${r.k} ${r.k === 1 ? "giorno" : "giorni"} (${dopo.map((d) => finale.giorni[d].nome).join(", ")}).`];
   });
-  return { piano: p, note, rispettato, modificato: true, giorniDaRifare: rispettato ? [] : giorniDaRifare, vincoli, contraddittorio };
+  return { piano: finale, note, rispettato, modificato: true, giorniDaRifare: rispettato ? [] : giorniDaRifare, vincoli, contraddittorio };
 }
 
 /** Frasi che dicono dove compare ogni alimento obbligatorio (per le note mostrate all'utente). */
