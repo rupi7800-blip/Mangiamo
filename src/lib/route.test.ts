@@ -9,7 +9,7 @@ import { POST } from "@/app/api/piano/route";
 import { POST as ESTRAI } from "@/app/api/estrai/route";
 import { POST as SOSTITUISCI } from "@/app/api/sostituisci/route";
 
-const pasto = (tipo: string) => ({ tipo, nome: "Piatto", ingredienti: [{ nome: "riso", grammi: 80 }], kcal: 920, proteine: 40, carboidrati: 100, grassi: 40, minuti: 20, costoEuro: 3, procedimento: "Cuoci." });
+const pasto = (tipo: string) => ({ tipo, nome: "Piatto", ingredienti: [{ nome: tipo === "pranzo" ? "riso" : tipo === "cena" ? "mela" : "avena", grammi: 80 }], kcal: 920, proteine: 40, carboidrati: 100, grassi: 40, minuti: 20, costoEuro: 3, procedimento: "Cuoci." });
 const GIORNI = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
 const piano = { giorni: GIORNI.map((nome) => ({ nome, pasti: [pasto("colazione"), pasto("pranzo"), pasto("cena")] })) };
 const ok = (testo: string) => ({ content: [{ type: "text", text: testo }], stop_reason: "end_turn", usage: { input_tokens: 1000, output_tokens: 200 } });
@@ -101,7 +101,7 @@ describe("API piano", () => {
   });
 
   // Piano senza squilibri (così nessuna ripetizione dell'IA dipende da altro): 919 kcal a pasto, macro in linea con l'obiettivo.
-  // Alimenti diversi nello stesso giorno (regola «mai due volte lo stesso alimento»): colazione con yogurt, pranzo con pollo, cena con pesce o tacchino.
+  // Gruppi diversi nello stesso giorno (regola «mai due volte carne, pesce, riso, pasta, formaggio, legumi»): colazione con yogurt, pranzo con pollo e riso, cena con pesce o legumi.
   const pastoBil = (tipo: string, pesce: boolean) => ({
     ...pasto(tipo), proteine: 41, carboidrati: 115, grassi: 33, kcal: 919, minuti: 20,
     ...(tipo === "colazione"
@@ -110,7 +110,7 @@ describe("API piano", () => {
         ? { nome: "Pollo con riso e zucchine", ingredienti: [{ nome: "pollo", grammi: 150, categoria: "carne" }, { nome: "riso", grammi: 80, categoria: "cereali" }, { nome: "zucchine", grammi: 200, categoria: "verdura" }] }
         : pesce
           ? { nome: "Branzino con patate e fagiolini", ingredienti: [{ nome: "branzino", grammi: 150, categoria: "pesce" }, { nome: "patate", grammi: 250, categoria: "tuberi" }, { nome: "fagiolini", grammi: 200, categoria: "verdura" }] }
-          : { nome: "Tacchino con farro e spinaci", ingredienti: [{ nome: "tacchino", grammi: 150, categoria: "carne" }, { nome: "farro", grammi: 80, categoria: "cereali" }, { nome: "spinaci", grammi: 200, categoria: "verdura" }] }),
+          : { nome: "Ceci con farro e spinaci", ingredienti: [{ nome: "ceci", grammi: 150, categoria: "legumi" }, { nome: "farro", grammi: 80, categoria: "cereali" }, { nome: "spinaci", grammi: 200, categoria: "verdura" }] }),
   });
   const bilanciato = (giorniConPesce: number[]) => ({
     giorni: GIORNI.map((nome, i) => ({ nome, pasti: ["colazione", "pranzo", "cena"].map((tipo) => (tipo === "cena" ? pastoBil(tipo, giorniConPesce.includes(i)) : { ...pastoBil(tipo, false), nome: `${tipo} ${nome}` })) })),
@@ -143,7 +143,7 @@ describe("API piano", () => {
     // nessun piatto alterato: ogni cena è quella con il pesce o quella con il pollo, intera
     for (const g of dati.piano.giorni) {
       const cena = g.pasti.find((p: { tipo: string }) => p.tipo === "cena");
-      expect(["Branzino con patate e fagiolini", "Tacchino con farro e spinaci"]).toContain(cena.nome);
+      expect(["Branzino con patate e fagiolini", "Ceci con farro e spinaci"]).toContain(cena.nome);
       expect(cena.ingredienti).toHaveLength(3);
     }
   });
@@ -311,11 +311,11 @@ describe("API estrai", () => {
 describe("API sostituisci con frequenze obbligatorie", () => {
   const conPesceCena = (giorniPesce: number[]) => ({
     giorni: GIORNI.map((nome, i) => ({ nome, pasti: ["colazione", "pranzo", "cena"].map((tipo) => ({
-      ...pasto(tipo), ingredienti: tipo === "cena" && giorniPesce.includes(i) ? [{ nome: "branzino", grammi: 200, categoria: "pesce" }] : [{ nome: "riso", grammi: 80 }] })) })),
+      ...pasto(tipo), ingredienti: tipo === "cena" && giorniPesce.includes(i) ? [{ nome: "branzino", grammi: 200, categoria: "pesce" }] : [{ nome: "mela", grammi: 80 }] })) })),
   });
   const richiesta = { profilo, alimentazione: "mediterranea", frequenze: [{ alimento: "pesce", volteSettimana: 3 }], frequenzeTassative: true };
   const chiamaS = (c: object) => SOSTITUISCI(new Request("http://x", { method: "POST", headers: { "x-chiave-ia": "sk-x" }, body: JSON.stringify(c) }));
-  const senzaPesce = { ...pasto("cena"), nome: "Pollo", ingredienti: [{ nome: "pollo", grammi: 150, categoria: "carne" }, { nome: "riso", grammi: 80, categoria: "cereali" }] }, conPesce = { ...pasto("cena"), nome: "Salmone", ingredienti: [{ nome: "salmone", grammi: 200, categoria: "pesce" }] };
+  const senzaPesce = { ...pasto("cena"), nome: "Pollo", ingredienti: [{ nome: "pollo", grammi: 150, categoria: "carne" }, { nome: "patate", grammi: 250, categoria: "tuberi" }] }, conPesce = { ...pasto("cena"), nome: "Salmone", ingredienti: [{ nome: "salmone", grammi: 200, categoria: "pesce" }] };
   const prompts = () => crea.mock.calls.map((c) => c[0].messages[0].content as string);
 
   it("se il nuovo pasto toglierebbe il pesce da un giorno obbligato, si chiede di nuovo con il vincolo", async () => {
@@ -331,13 +331,13 @@ describe("API sostituisci con frequenze obbligatorie", () => {
   });
   it("un nuovo piatto insensato viene respinto e richiesto; all'ultimo tentativo si accetta con l'avviso", async () => {
     const insensato = { ...pasto("cena"), nome: "Manzo e pollo con riso", ingredienti: [{ nome: "manzo", grammi: 100, categoria: "carne" }, { nome: "pollo", grammi: 100, categoria: "carne" }, { nome: "riso", grammi: 80, categoria: "cereali" }, { nome: "zucchine", grammi: 150, categoria: "verdura" }] };
-    const buono = { ...pasto("cena"), nome: "Manzo con riso e zucchine", ingredienti: [{ nome: "manzo", grammi: 150, categoria: "carne" }, { nome: "riso", grammi: 80, categoria: "cereali" }, { nome: "zucchine", grammi: 150, categoria: "verdura" }] };
+    const buono = { ...pasto("cena"), nome: "Manzo con patate e zucchine", ingredienti: [{ nome: "manzo", grammi: 150, categoria: "carne" }, { nome: "patate", grammi: 250, categoria: "cereali" }, { nome: "zucchine", grammi: 150, categoria: "verdura" }] };
     // il piano non ha obblighi, ma il piatto non è sensato (due carni): si richiede
     let n = 0;
     crea.mockImplementation(async () => ok(JSON.stringify(++n === 1 ? { ...insensato, ingredienti: [...insensato.ingredienti, { nome: "branzino", grammi: 100, categoria: "pesce" }] } : buono)));
     const res = await chiamaS({ richiesta: { profilo, alimentazione: "mediterranea" }, piano: conPesceCena([]), giorno: 0, pasto: 2 });
     const dati = await res.json();
-    expect(dati.piano.giorni[0].pasti[2].nome).toBe("Manzo con riso e zucchine");
+    expect(dati.piano.giorni[0].pasti[2].nome).toBe("Manzo con patate e zucchine");
     expect(crea).toHaveBeenCalledTimes(2);
     expect(prompts()[1]).toContain("Il piatto proposto aveva questi problemi, evitali:");
     // se anche l'ultimo tentativo è insensato lo si accetta (l'avviso resta visibile), senza bloccare l'utente

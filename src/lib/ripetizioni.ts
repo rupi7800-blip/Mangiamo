@@ -1,6 +1,6 @@
 import type { Piano } from "./schema";
 import { frequenzeRispettate, scalaAlleCalorie, type Frequenza, type OpzioniFrequenze } from "./frequenze";
-import { alimentiDelPasto, alimentiInComune, alimentiRipetuti, proteineInComune } from "./qualita";
+import { alimentiDelPasto, alimentiInComune, alimentiRipetuti, gruppiInComune } from "./qualita";
 
 type Pasto = Piano["giorni"][0]["pasti"][0];
 
@@ -22,7 +22,7 @@ export function separaRipetizioni(piano: Piano, frequenze: Frequenza[] = [], gio
   for (const g of p.giorni) for (const m of g.pasti) usati.set(m.nome, (usati.get(m.nome) ?? 0) + 1);
   for (let d = 0; d < p.giorni.length; d++) {
     for (let giro = 0; giro < 4; giro++) {
-      const rip = alimentiRipetuti(p.giorni[d]).filter((x) => x.proteico);
+      const rip = alimentiRipetuti(p.giorni[d]).filter((x) => x.gruppo);
       if (!rip.length) break;
       const indici = p.giorni[d].pasti.flatMap((m, i) => (!m.manuale && rip.some((x) => alimentiDelPasto(m).has(x.alimento)) ? [i] : []))
         .sort((a, b) => importanza(p.giorni[d].pasti[a].tipo) - importanza(p.giorni[d].pasti[b].tipo));
@@ -32,7 +32,7 @@ export function separaRipetizioni(piano: Piano, frequenze: Frequenza[] = [], gio
         const altri = p.giorni[d].pasti.filter((_, j) => j !== i);
         const visti = new Set<string>();
         const pool: Pasto[] = [...p.giorni.flatMap((g, dd) => (dd === d ? [] : g.pasti.filter((x) => x.tipo === m.tipo && !x.manuale))), ...(opz.candidati ? opz.candidati(m.tipo, "", []) : [])]
-          .filter((c) => !visti.has(c.nome) && visti.add(c.nome) && proteineInComune(c, altri) === 0)
+          .filter((c) => !visti.has(c.nome) && visti.add(c.nome) && gruppiInComune(c, altri) === 0)
           .sort((a, b) => alimentiInComune(a, altri) - alimentiInComune(b, altri) || (usati.get(a.nome) ?? 0) - (usati.get(b.nome) ?? 0));
         for (const c of pool) {
           p.giorni[d].pasti[i] = scalaAlleCalorie(c, m.kcal);

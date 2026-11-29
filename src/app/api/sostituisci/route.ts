@@ -50,7 +50,7 @@ export async function POST(req: Request) {
       // Il piatto deve anche essere sensato (una sola fonte proteica, nome veritiero...): altrimenti si chiede di nuovo, e all'ultimo tentativo si accetta con l'avviso.
       const difetti = [
         ...valutaPasto(x.pasto, piano.giorni[giorno].nome).filter((a) => a.gravita !== "info").map((a) => a.testo),
-        ...alimentiRipetuti(prova.giorni[giorno]).filter((a) => a.proteico).map((a) => `«${a.alimento}» è già in un altro pasto dello stesso giorno`),
+        ...alimentiRipetuti(prova.giorni[giorno]).filter((a) => a.gruppo).map((a) => `«${a.alimento}» è già in un altro pasto dello stesso giorno`),
       ];
       if (regge && (difetti.length === 0 || t === 2)) { nuovo = x.pasto; aggiornato = prova; }
       else if (difetti.length) evita = `Il piatto proposto aveva questi problemi, evitali: ${difetti.join("; ")}.`;

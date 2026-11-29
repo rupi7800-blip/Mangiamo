@@ -73,7 +73,7 @@ export async function POST(req: Request) {
               consumo = sommaConsumo(consumo, x.uso); consumoPiano = sommaConsumo(consumoPiano, x.uso);
               const duri = verificaGiorno(x.giorno, g.vincoli[d], r.pastiPerGiorno, obiettivo.kcal);
               // «Mai lo stesso alimento due volte nel giorno» vale nel limite del possibile: si riprova una volta, poi si accetta il giorno corretto negli altri aspetti.
-              const ripetuti = alimentiRipetuti(x.giorno).filter((y) => y.proteico).map((y) => `«${y.alimento}» compare in più pasti dello stesso giorno (${y.pasti.join(", ")}), usa alimenti diversi`);
+              const ripetuti = alimentiRipetuti(x.giorno).filter((y) => y.gruppo).map((y) => `«${y.alimento}» compare in più pasti dello stesso giorno (${y.pasti.join(", ")}), usa alimenti diversi`);
               problemi = [...duri, ...ripetuti];
               if (!duri.length && (!ripetuti.length || t === 1)) { piano = { giorni: piano.giorni.map((y, i) => (i === d ? x.giorno : y)) }; accettato = true; break; }
               if (!duri.length) candidato = x.giorno;

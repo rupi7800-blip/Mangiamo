@@ -30,7 +30,8 @@ describe("nutrizione", () => {
 
 describe("bilancio", () => {
   const obiettivo = { kcal: 2760, proteineG: 120, carboidratiG: 300, grassiG: 120 };
-  const tre = (nome: string) => ["colazione", "pranzo", "cena"].map((tipo) => ({ ...pasto(920, nome, 40, 100, 40), tipo }));
+  // un solo alimento del gruppo per giorno: l'alimento sta nella cena, colazione e pranzo hanno cibi diversi
+  const tre = (nome: string) => ["colazione", "pranzo", "cena"].map((tipo) => ({ ...pasto(920, nome, 40, 100, 40), tipo, ingredienti: [{ nome: tipo === "cena" ? nome : tipo === "pranzo" ? "mela" : "avena", grammi: 100 }] }));
   it("nessun avviso grave se il piano è in linea", () => {
     const a = analizzaPiano(settimana(tre("pesce")), r, obiettivo);
     expect(a.filter((x) => x.gravita !== "info")).toEqual([]);
@@ -206,7 +207,7 @@ describe("famiglia", () => {
 describe("frequenze per categoria", () => {
   it("riconosce 'pesce' anche se l'ingrediente è 'branzino'", () => {
     const pasto3 = { ...pasto(920, "branzino", 40, 100, 40), ingredienti: [{ nome: "branzino", grammi: 200, categoria: "pesce" }] };
-    const piano = settimana(["colazione", "pranzo", "cena"].map((tipo) => ({ ...pasto3, tipo })));
+    const piano = settimana(["colazione", "pranzo", "cena"].map((tipo) => ({ ...pasto3, tipo, ingredienti: tipo === "cena" ? pasto3.ingredienti : [{ nome: tipo === "pranzo" ? "mela" : "avena", grammi: 100 }] })));
     const a = analizzaPiano(piano, r, { kcal: 2760, proteineG: 120, carboidratiG: 300, grassiG: 120 });
     expect(a.some((x) => x.testo.includes("pesce"))).toBe(false);
   });
