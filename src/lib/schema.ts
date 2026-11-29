@@ -9,7 +9,8 @@ export const PATOLOGIE = [
 export const OBIETTIVI = ["dimagrire", "mantenere", "aumentare"] as const;
 export const ATTIVITA = ["sedentario", "leggera", "moderata", "intensa", "molto-intensa"] as const;
 export const GIORNI_SETTIMANA = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"] as const;
-export const TIPI_PASTO = ["colazione", "spuntino", "pranzo", "merenda", "cena"] as const;
+import { TIPI_PASTO } from "./tipi";
+export { TIPI_PASTO };
 
 export const richiestaSchema = z.object({
   profilo: z.object({
@@ -57,6 +58,7 @@ export const pastoSchema = z.object({
   minuti: z.number(),
   costoEuro: z.number(),
   procedimento: z.string().max(2000),
+  manuale: z.boolean().optional(), // scritto o modificato dall'utente
 });
 export const pianoSchema = z.object({
   giorni: z.array(z.object({ nome: z.string().max(40), pasti: z.array(pastoSchema).max(10) })).min(1).max(7),

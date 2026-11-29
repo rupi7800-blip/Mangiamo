@@ -41,3 +41,8 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
 .costo{background:var(--vs);border-radius:8px;padding:10px;margin:0 0 10px}
 .costo-ok{color:#1f5a37;font-weight:600}
 .costo-sopra{color:#9b1c1c;font-weight:600}
+.editor{border:2px solid var(--v);border-radius:10px;padding:10px;margin:8px 0;background:#fcfffd}
+.editor textarea{width:100%;font:16px system-ui,sans-serif;padding:10px;border:1px solid var(--bordo);border-radius:8px}
+.editor .ing{align-items:flex-end}
+.errore{color:#9b1c1c;font-size:13px}
+.tuo{font-size:12px;background:var(--vs);border-radius:999px;padding:1px 8px;margin-left:6px;white-space:nowrap}

@@ -20,7 +20,8 @@ export function analizzaPiano(
   for (const giorno of g) {
     const presenti = new Set(giorno.pasti.map((p) => p.tipo));
     const mancano = [...richiesti].filter((t) => !presenti.has(t));
-    const inPiu = [...presenti].filter((t) => !richiesti.has(t));
+    // I pasti scritti o modificati dall'utente non sono mai "in più": li ha voluti lui.
+    const inPiu = [...new Set(giorno.pasti.filter((p) => !p.manuale).map((p) => p.tipo))].filter((t) => !richiesti.has(t));
     if (mancano.length) avvisi.push({ gravita: "attenzione", testo: `${giorno.nome}: mancano ${mancano.join(", ")}.` });
     if (inPiu.length) avvisi.push({ gravita: "attenzione", testo: `${giorno.nome}: pasti non richiesti (${inPiu.join(", ")}).` });
   }

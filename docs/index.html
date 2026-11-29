@@ -68,6 +68,13 @@ table.consumi{border-collapse:collapse;width:100%;font-size:13px}
 table.consumi th,table.consumi td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
 table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
 .sc{overflow-x:auto}
+.editor{border:2px solid var(--ac);border-radius:10px;padding:10px;margin:8px 0}
+.editor textarea{width:100%;font:16px var(--f-b);color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+.editor .ing{align-items:flex-end}
+.errore{display:block;color:#b3261e;font-size:13px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .errore{color:#ff8a80}}
+:root[data-theme="dark"] .errore{color:#ff8a80}
+.tuo{font-size:12px;background:var(--ac-soft);border-radius:999px;padding:1px 8px;margin-left:6px;white-space:nowrap}
 .costo{background:var(--ac-soft);border-radius:8px;padding:10px;margin:0 0 10px}
 .costo-ok{color:var(--ac);font-weight:600}
 .costo-sopra{color:#b3261e;font-weight:600}
@@ -199,9 +206,70 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
       <p class="av att" id="pm" role="alert" hidden></p>
       <div class="riga" style="margin-top:12px"><button type="button" class="sec" id="copia">Copia</button><button type="button" class="sec" id="presi" hidden>Togli i prodotti già presi</button><button type="button" class="sec" id="stampa">Stampa</button></div>
     </div>
+    <div class="scheda" id="espo">
+      <b>Esporta</b>
+      <label for="espo-a">Cosa vuoi esportare<select id="espo-a"></select></label>
+      <div class="riga" id="espo-b"></div>
+      <p class="mu" id="espo-m" role="status"></p>
+    </div>
     <p class="nota">Indicazioni generali, non sostituiscono il parere di medico o dietista.</p>
   </section>
 </main>
+<script>"use strict";(()=>{var Z=["pdf","xlsx","docx","txt"],K={pdf:"application/pdf",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",txt:"text/plain;charset=utf-8"},et={pdf:"PDF",xlsx:"Excel",docx:"Word",txt:"Testo"},w=t=>String(t).replace(/\r\n?/g,`
+`).replace(/[^\u0009\u000A -퟿-�\u{10000}-\u{10FFFF}]/gu,""),R=t=>typeof t=="number"?String(t).replace(".",","):w(t);function ot(t){let e=[w(t.titolo),"=".repeat(Math.min(60,Math.max(8,w(t.titolo).length)))];t.sottotitolo&&e.push(w(t.sottotitolo));for(let n of t.sezioni){e.push("",w(n.titolo),"-".repeat(Math.min(60,Math.max(8,w(n.titolo).length))));for(let i of n.blocchi)if(i.tipo==="par")e.push(w(i.testo));else if(i.tipo==="elenco")i.voci.forEach(r=>e.push(`- ${w(r)}`));else{let r=[i.intestazioni.map(w),...i.righe.map(l=>l.map(R))],s=i.intestazioni.map((l,a)=>Math.min(34,Math.max(...r.map(p=>(p[a]??"").replace(/\n/g," ").length)))),o=l=>l.map((a,p)=>(a??"").replace(/\n/g," ").padEnd(s[p])).join(" | ").trimEnd();e.push(o(r[0]),s.map(l=>"-".repeat(l)).join("-+-")),r.slice(1).forEach(l=>e.push(o(l)))}}return e.join(`
+`)+`
+`}var It=(()=>{let t=new Uint32Array(256);for(let e=0;e<256;e++){let n=e;for(let i=0;i<8;i++)n=n&1?3988292384^n>>>1:n>>>1;t[e]=n>>>0}return t})();function Et(t){let e=4294967295;for(let n=0;n<t.length;n++)e=It[(e^t[n])&255]^e>>>8;return(e^4294967295)>>>0}function H(t){let e=new TextEncoder,n=[],i=[],r=0,s=0,o=23585;for(let d of t){let g=e.encode(d.nome),f=Et(d.dati),P=d.dati.length,b=new DataView(new ArrayBuffer(30));b.setUint32(0,67324752,!0),b.setUint16(4,20,!0),b.setUint16(6,2048,!0),b.setUint16(8,0,!0),b.setUint16(10,s,!0),b.setUint16(12,o,!0),b.setUint32(14,f,!0),b.setUint32(18,P,!0),b.setUint32(22,P,!0),b.setUint16(26,g.length,!0),b.setUint16(28,0,!0);let h=new DataView(new ArrayBuffer(46));h.setUint32(0,33639248,!0),h.setUint16(4,20,!0),h.setUint16(6,20,!0),h.setUint16(8,2048,!0),h.setUint16(10,0,!0),h.setUint16(12,s,!0),h.setUint16(14,o,!0),h.setUint32(16,f,!0),h.setUint32(20,P,!0),h.setUint32(24,P,!0),h.setUint16(28,g.length,!0),h.setUint32(42,r,!0),n.push(new Uint8Array(b.buffer),g,d.dati),i.push(new Uint8Array(h.buffer),g),r+=30+g.length+P}let l=i.reduce((d,g)=>d+g.length,0),a=new DataView(new ArrayBuffer(22));a.setUint32(0,101010256,!0),a.setUint16(8,t.length,!0),a.setUint16(10,t.length,!0),a.setUint32(12,l,!0),a.setUint32(16,r,!0);let p=[...n,...i,new Uint8Array(a.buffer)],c=new Uint8Array(p.reduce((d,g)=>d+g.length,0)),y=0;for(let d of p)c.set(d,y),y+=d.length;return c}var nt=t=>w(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"),Ct=t=>{let e="",n=t+1;for(;n>0;)e=String.fromCharCode(65+(n-1)%26)+e,n=Math.floor((n-1)/26);return e},k=t=>new TextEncoder().encode(t),At=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3EEE6"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFBBBBBB"/></left><right style="thin"><color rgb="FFBBBBBB"/></right><top style="thin"><color rgb="FFBBBBBB"/></top><bottom style="thin"><color rgb="FFBBBBBB"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="5">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;function St(t,e){let n=w(t).replace(/[\[\]:*?/\\]/g," ").replace(/\s+/g," ").trim().slice(0,31)||"Foglio",i=n,r=2;for(;e.has(i.toLowerCase());){let s=` (${r++})`;i=n.slice(0,31-s.length)+s}return e.add(i.toLowerCase()),i}function it(t,e){let n=[{celle:[{v:t,s:2}]},{celle:[]}],i=[],r=(s,o)=>{i[s]=Math.min(60,Math.max(i[s]??8,...String(o).split(`
+`).map(l=>l.length+2)))};for(let s of e){if(s.tipo==="par")n.push({celle:[{v:s.testo,s:s.grassetto?1:0}]});else if(s.tipo==="elenco")s.voci.forEach(o=>n.push({celle:[{v:`\u2022 ${o}`,s:0}]}));else{n.push({celle:s.intestazioni.map(o=>({v:o,s:3}))}),s.intestazioni.forEach((o,l)=>r(l,o));for(let o of s.righe)n.push({celle:o.map(l=>({v:l,s:4}))}),o.forEach((l,a)=>r(a,l))}n.push({celle:[]})}return{righe:n,larg:i}}function rt(t){let e=new Set,n=t.sezioni.map(s=>({nome:St(s.titolo,e),...it(s.titolo,s.blocchi)}));n.length||n.push({nome:"Foglio",...it(t.titolo,[])});let i=s=>{let o=s.larg.length?`<cols>${s.larg.map((a,p)=>`<col min="${p+1}" max="${p+1}" width="${a}" customWidth="1"/>`).join("")}</cols>`:"",l=s.righe.map((a,p)=>`<row r="${p+1}">${a.celle.map((c,y)=>{let d=`${Ct(y)}${p+1}`;return typeof c.v=="number"?`<c r="${d}" s="${c.s}"><v>${c.v}</v></c>`:`<c r="${d}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${nt(c.v)}</t></is></c>`}).join("")}</row>`).join("");return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${o}<sheetData>${l}</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`},r=[{nome:"[Content_Types].xml",dati:k(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${n.map((s,o)=>`<Override PartName="/xl/worksheets/sheet${o+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`)},{nome:"_rels/.rels",dati:k(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`)},{nome:"xl/workbook.xml",dati:k(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${n.map((s,o)=>`<sheet name="${nt(s.nome)}" sheetId="${o+1}" r:id="rId${o+1}"/>`).join("")}</sheets></workbook>`)},{nome:"xl/_rels/workbook.xml.rels",dati:k(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${n.map((s,o)=>`<Relationship Id="rId${o+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${o+1}.xml"/>`).join("")}<Relationship Id="rId${n.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`)},{nome:"xl/styles.xml",dati:k(At)},...n.map((s,o)=>({nome:`xl/worksheets/sheet${o+1}.xml`,dati:k(i(s))}))];return H(r)}var Dt=t=>w(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"),O=t=>new TextEncoder().encode(t),st='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';function C(t,e={}){let n=`${e.grassetto?"<w:b/>":""}${e.sz?`<w:sz w:val="${e.sz}"/><w:szCs w:val="${e.sz}"/>`:""}`,i=`${e.stile?`<w:pStyle w:val="${e.stile}"/>`:""}${e.spazio?`<w:spacing w:before="${e.spazio[0]}" w:after="${e.spazio[1]}"/>`:""}${e.rientro?`<w:ind w:left="${e.rientro}"/>`:""}`,r=w(t).split(`
+`).map((s,o)=>`${o?"<w:br/>":""}<w:t xml:space="preserve">${Dt(s)}</w:t>`).join("");return`<w:p>${i?`<w:pPr>${i}</w:pPr>`:""}<w:r>${n?`<w:rPr>${n}</w:rPr>`:""}${r}</w:r></w:p>`}function Mt(t,e){let n=t.larghezze&&t.larghezze.length===t.intestazioni.length?t.larghezze:t.intestazioni.map(()=>1),i=n.reduce((a,p)=>a+p,0)||1,r=n.map(a=>Math.max(400,Math.floor(a/i*e))),s=(a,p,c)=>`<w:tc><w:tcPr><w:tcW w:w="${r[p]}" w:type="dxa"/>${c?'<w:shd w:val="clear" w:color="auto" w:fill="E3EEE6"/>':""}</w:tcPr>${C(typeof a=="number"?R(a):a,{grassetto:c,sz:18,spazio:[20,20]})}</w:tc>`,o=(a,p)=>`<w:tr>${p?"<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>":"<w:trPr><w:cantSplit/></w:trPr>"}${t.intestazioni.map((c,y)=>s(a[y]??"",y,p)).join("")}</w:tr>`,l=a=>`<w:${a} w:val="single" w:sz="4" w:space="0" w:color="BBBBBB"/>`;return`<w:tbl><w:tblPr><w:tblW w:w="${r.reduce((a,p)=>a+p,0)}" w:type="dxa"/><w:tblBorders>${["top","left","bottom","right","insideH","insideV"].map(l).join("")}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="70" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${r.map(a=>`<w:gridCol w:w="${a}"/>`).join("")}</w:tblGrid>${o(t.intestazioni,!0)}${t.righe.map(a=>o(a,!1)).join("")}</w:tbl>${C("",{spazio:[0,120]})}`}var Ut=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles ${st}>
+<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="it-IT"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
+<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="60"/></w:pPr><w:rPr><w:b/><w:color w:val="1F5A37"/><w:sz w:val="40"/><w:szCs w:val="40"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="320" w:after="120"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="1F5A37"/><w:sz w:val="30"/><w:szCs w:val="30"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:style>
+</w:styles>`;function at(t){let e=!!t.orizzontale,[n,i,r]=e?[16838,11906,720]:[11906,16838,1134],s=n-2*r,o=[C(t.titolo,{stile:"Title"})];t.sottotitolo&&o.push(C(t.sottotitolo));for(let p of t.sezioni){o.push(C(p.titolo,{stile:"Heading1"}));for(let c of p.blocchi)c.tipo==="par"?o.push(C(c.testo,c.grassetto?{stile:"Heading2"}:{})):c.tipo==="elenco"?c.voci.forEach(y=>o.push(C(`\u2022  ${y}`,{rientro:360,spazio:[0,40]}))):o.push(Mt(c,s))}let l=`<w:sectPr><w:pgSz w:w="${n}" w:h="${i}"${e?' w:orient="landscape"':""}/><w:pgMar w:top="${r}" w:right="${r}" w:bottom="${r}" w:left="${r}" w:header="500" w:footer="500" w:gutter="0"/></w:sectPr>`,a=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document ${st}><w:body>${o.join("")}${l}</w:body></w:document>`;return H([{nome:"[Content_Types].xml",dati:O(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`)},{nome:"_rels/.rels",dati:O(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`)},{nome:"word/_rels/document.xml.rels",dati:O(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`)},{nome:"word/styles.xml",dati:O(Ut)},{nome:"word/document.xml",dati:O(a)}])}var lt=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584],Bt={"\u20AC":128,"\u201A":130,"\u201E":132,"\u2026":133,"\u2018":145,"\u2019":146,"\u201C":147,"\u201D":148,"\u2022":149,"\u2013":150,"\u2014":151,"\u2122":153};function Q(t){let e=t.codePointAt(0)??63;return e===10||e===9?32:e>=32&&e<=126||e>=160&&e<=255?e:Bt[t]??63}var pt=t=>[...t].map(e=>Q(e).toString(16).padStart(2,"0")).join("");function Rt(t){let e=Q(t);if(e>=32&&e<=126)return lt[e-32];let n=t.normalize("NFD")[0],i=Q(n);return i>=32&&i<=126?lt[i-32]:e===128||e===183?e===183?278:556:e===149?350:e===151?1e3:556}var V=(t,e,n)=>[...t].reduce((i,r)=>i+Rt(r),0)/1e3*e*(n?1.07:1);function mt(t,e,n,i=!1){let r=[];for(let s of w(t).split(`
+`)){let o="";for(let l of s.split(/\s+/).filter(Boolean)){let a=l;for(;V(a,n,i)>e&&a.length>1;){let c=a.length-1;for(;c>1&&V(a.slice(0,c),n,i)>e;)c--;o&&(r.push(o),o=""),r.push(a.slice(0,c)),a=a.slice(c)}let p=o?`${o} ${a}`:a;V(p,n,i)<=e?o=p:(o&&r.push(o),o=a)}r.push(o)}return r}var v=t=>(Math.round(t*100)/100).toString();function ct(t){let e=!!t.orizzontale,n=e?842:595,i=e?595:842,r=36,s=22,o=n-2*r,l=[],a=[],p=i-r,c=(u,m,$,L,F=!1,I=0)=>a.push(`${I?`${I} g `:""}BT /F${F?2:1} ${L} Tf ${v(u)} ${v(m)} Td <${pt($)}> Tj ET${I?" 0 g":""}`),y=()=>{l.push(a),a=[],p=i-r},d=u=>{p-u<r+s&&y()},g=(u,m,$=!1,L=r,F=o,I=0)=>{for(let D of mt(u,F,m,$)){let N=m*1.3;d(N),p-=N,c(L,p,D,m,$)}p-=I};g(t.titolo,20,!0,r,o,4),t.sottotitolo&&g(t.sottotitolo,10,!1,r,o,6);for(let u of t.sezioni){d(40),p-=10,g(u.titolo,14,!0,r,o,4);for(let m of u.blocchi)if(m.tipo==="par")m.grassetto&&d(90),g(m.testo,m.grassetto?11:10,!!m.grassetto,r,o,m.grassetto?2:4);else if(m.tipo==="elenco")m.voci.forEach($=>{g(`\u2022  ${$}`,10,!1,r+8,o-8,1)});else{let $=m.larghezze&&m.larghezze.length===m.intestazioni.length?m.larghezze:m.intestazioni.map(()=>1),L=$.reduce((T,z)=>T+z,0)||1,F=$.map(T=>T/L*o),I=F.map((T,z)=>r+F.slice(0,z).reduce((M,E)=>M+E,0)),D=8,N=D*1.3,_=3,W=(T,z)=>{let M=T.map((U,B)=>mt(U,F[B]-2*_,D,z)),E=Math.max(...M.map(U=>U.length))*N+2*_;p-E<r+s&&(y(),z||W(m.intestazioni.map(w),!0));let X=p;z&&a.push(`0.89 0.93 0.90 rg ${v(r)} ${v(X-E)} ${v(o)} ${v(E)} re f 0 g`),a.push("0.5 w 0.73 G"),T.forEach((U,B)=>a.push(`${v(I[B])} ${v(X-E)} ${v(F[B])} ${v(E)} re S`)),a.push("0 G"),M.forEach((U,B)=>U.forEach((zt,Ft)=>c(I[B]+_,X-_-D-Ft*N+1.5,zt,D,z))),p-=E};W(m.intestazioni.map(w),!0);for(let T of m.righe)W(m.intestazioni.map((z,M)=>R(T[M]??"")),!1);p-=8}}l.push(a),l.forEach((u,m)=>{let $=`Pagina ${m+1} di ${l.length}`;u.push(`0.45 g BT /F1 8 Tf ${v((n-V($,8,!1))/2)} ${r-14} Td <${pt($)}> Tj ET 0 g`)});let f=[],P=l.length;f.push("<< /Type /Catalog /Pages 2 0 R >>"),f.push(`<< /Type /Pages /Kids [${l.map((u,m)=>`${5+2*m} 0 R`).join(" ")}] /Count ${P} >>`),f.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),f.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"),l.forEach((u,m)=>{let $=u.join(`
+`);f.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n} ${i}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6+2*m} 0 R >>`),f.push(`<< /Length ${$.length} >>
+stream
+${$}
+endstream`)});let b="FEFF"+[...w(t.titolo)].map(u=>{let m=u.codePointAt(0);return m>65535?"003F":m.toString(16).padStart(4,"0")}).join("");f.push(`<< /Title <${b}> /Producer (Mangiamo) >>`);let h=`%PDF-1.4
+`,J=[];f.forEach((u,m)=>{J.push(h.length),h+=`${m+1} 0 obj
+${u}
+endobj
+`});let Tt=h.length;h+=`xref
+0 ${f.length+1}
+0000000000 65535 f 
+${J.map(u=>`${String(u).padStart(10,"0")} 00000 n 
+`).join("")}`,h+=`trailer
+<< /Size ${f.length+1} /Root 1 0 R /Info ${f.length} 0 R >>
+startxref
+${Tt}
+%%EOF
+`;let tt=new Uint8Array(h.length);for(let u=0;u<h.length;u++)tt[u]=h.charCodeAt(u)&255;return tt}var kt=t=>Math.round(t*100)/100,A=t=>`${kt(t).toFixed(2).replace(".",",")} \u20AC`;function G(t){let e=`Costo stimato della spesa: ${A(t.totale)}${t.giorni!==7?` per ${t.giorni} ${t.giorni===1?"giorno":"giorni"} (circa ${A(t.settimanale)} a settimana)`:" a settimana"}`;return t.budget===void 0||t.differenza===void 0?e:`${e}. Budget settimanale ${A(t.budget)}: ${t.differenza>=0?`restano ${A(t.differenza)}`:`superato di ${A(-t.differenza)}`}.`}var jt="Indicazioni generali, non sostituiscono il parere di medico o dietista.",ut=[{id:"tutto",nome:"Piano e lista della spesa"},{id:"piano",nome:"Solo il piano"},{id:"spesa",nome:"Solo la lista della spesa"}],Lt=t=>`${Math.round(t)} kcal`,S=t=>Math.round(t*10)/10;function Nt(t,e){let n=[];t.obiettivo&&n.push({tipo:"par",testo:`Obiettivo giornaliero: ${Lt(t.obiettivo.kcal)} \xB7 proteine ${t.obiettivo.proteineG} g \xB7 carboidrati ${t.obiettivo.carboidratiG} g \xB7 grassi ${t.obiettivo.grassiG} g`}),t.costo&&n.push({tipo:"par",testo:G(t.costo)});for(let r of t.piano.giorni){n.push({tipo:"par",testo:r.nome,grassetto:!0});let s=o=>r.pasti.reduce((l,a)=>l+o(a),0);n.push({tipo:"tabella",intestazioni:["Pasto","Piatto","Ingredienti","kcal","P (g)","C (g)","G (g)","Min","\u20AC","Procedimento"],larghezze:[1.3,2.2,3.4,.9,.8,.8,.8,.7,.9,4.2],righe:[...r.pasti.map(o=>[o.tipo+(o.manuale?" (tuo)":""),o.nome,o.ingredienti.map(l=>`${l.nome} ${S(l.grammi)} g`).join(", "),Math.round(o.kcal),S(o.proteine),S(o.carboidrati),S(o.grassi),Math.round(o.minuti),Math.round(o.costoEuro*100)/100,o.procedimento]),["","Totale del giorno","",Math.round(s(o=>o.kcal)),S(s(o=>o.proteine)),S(s(o=>o.carboidrati)),S(s(o=>o.grassi)),"",Math.round(s(o=>o.costoEuro)*100)/100,""]]})}let i=(t.avvisi??[]).filter(r=>r.testo);return i.length&&n.push({tipo:"par",testo:"Avvisi del controllo",grassetto:!0},{tipo:"elenco",voci:i.map(r=>r.testo)}),{titolo:e,blocchi:n}}function Ot(t){let e=[];t.costo&&e.push({tipo:"par",testo:t.costo}),t.voci.length&&e.push({tipo:"par",testo:t.titoloVoci,grassetto:!0},{tipo:"tabella",intestazioni:["Ingrediente","Quantit\xE0 (g)","Note"],larghezze:[4,1.5,2],righe:t.voci.map(i=>[i.nome,Math.round(i.grammi),i.giaDisponibile?"gi\xE0 in casa":"da comprare"])});let n=t.prodotti.some(i=>i.di);return t.prodotti.length&&e.push({tipo:"par",testo:"Prodotti aggiunti",grassetto:!0},{tipo:"tabella",intestazioni:n?["Prodotto","Aggiunto da","Preso"]:["Prodotto","Preso"],larghezze:n?[4,2,1]:[5,1],righe:t.prodotti.map(i=>n?[i.testo,i.di??"",i.preso?"s\xEC":"no"]:[i.testo,i.preso?"s\xEC":"no"])}),!t.voci.length&&!t.prodotti.length&&e.push({tipo:"par",testo:"La lista \xE8 vuota."}),{titolo:"Lista della spesa",blocchi:e}}function dt(t){let e=[],n=t.ambito!=="spesa",i=t.ambito!=="piano"&&!!t.lista;n&&t.persone.forEach(o=>e.push(Nt(o,t.persone.length>1||t.famiglia?`Piano di ${o.nome}`:"Piano alimentare"))),i&&t.lista&&e.push(Ot(t.lista)),e.push({titolo:"Note",blocchi:[{tipo:"par",testo:jt}]});let r=t.persone.map(o=>o.nome).join(", "),s=t.ambito==="piano"?"Piano alimentare":t.ambito==="spesa"?"Lista della spesa":"Piano alimentare e lista della spesa";return{titolo:`${t.nomeApp}: ${s}`,sottotitolo:`${r?`${r} \xB7 `:""}creato il ${t.data.toLocaleDateString("it-IT",{day:"2-digit",month:"2-digit",year:"numeric"})}`,orizzontale:n,sezioni:e}}var _t=t=>t.normalize("NFD").replace(/[̀-ͯ]/g,""),gt=t=>_t(t).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"file";function ft(t){let e=`${t.data.getFullYear()}-${String(t.data.getMonth()+1).padStart(2,"0")}-${String(t.data.getDate()).padStart(2,"0")}`,n=t.ambito==="piano"?"piano":t.ambito==="spesa"?"spesa":"piano-e-spesa",i=t.persone.length===1?gt(t.persone[0]):t.persone.length>1?"famiglia":"";return[gt(t.nomeApp),n,i,e].filter(Boolean).join("-")+"."+t.formato}function ht(t,e){return e==="xlsx"?rt(t):e==="docx"?at(t):e==="pdf"?ct(t):new TextEncoder().encode(ot(t))}var q=["colazione","spuntino","pranzo","merenda","cena"];var x={nome:200,ingrediente:80,ingredienti:40,grammi:1e4,macro:500,minuti:600,costo:1e3,procedimento:2e3},j=t=>String(Math.round(t*100)/100).replace(".",","),wt=t=>{let e=t.trim().replace(",",".");if(e==="")return;let n=Number(e);return Number.isFinite(n)?n:void 0};function bt(t){return{tipo:t.tipo,nome:t.nome,ingredienti:t.ingredienti.length?t.ingredienti.map(e=>({nome:e.nome,grammi:j(e.grammi)})):[{nome:"",grammi:""}],proteine:j(t.proteine),carboidrati:j(t.carboidrati),grassi:j(t.grassi),minuti:j(t.minuti),costoEuro:j(t.costoEuro),procedimento:t.procedimento}}var xt=t=>({tipo:t,nome:"",ingredienti:[{nome:"",grammi:""}],proteine:"0",carboidrati:"0",grassi:"0",minuti:"10",costoEuro:"0",procedimento:""}),Y=(t,e,n)=>Math.round(4*t+4*e+9*n);function yt(t){let e={};q.includes(t.tipo)||(e.tipo="Scegli il tipo di pasto.");let n=t.nome.trim().replace(/\s+/g," ");n?n.length>x.nome&&(e.nome=`Il nome pu\xF2 avere al massimo ${x.nome} caratteri.`):e.nome="Scrivi il nome del pasto.";let i=[],r=t.ingredienti.filter(g=>g.nome.trim()||g.grammi.trim());for(let g of r){let f=wt(g.grammi),P=g.nome.trim().replace(/\s+/g," ");if(!P||f===void 0){e.ingredienti="Ogni ingrediente ha bisogno di un nome e di una quantit\xE0 in grammi.";break}if(P.length>x.ingrediente){e.ingredienti=`Il nome di un ingrediente pu\xF2 avere al massimo ${x.ingrediente} caratteri.`;break}if(!(f>0)||f>x.grammi){e.ingredienti=`Le quantit\xE0 vanno da 1 a ${x.grammi} grammi.`;break}i.push({nome:P,grammi:Math.round(f*10)/10})}!e.ingredienti&&i.length===0&&(e.ingredienti="Aggiungi almeno un ingrediente."),!e.ingredienti&&i.length>x.ingredienti&&(e.ingredienti=`Al massimo ${x.ingredienti} ingredienti.`);let s=(g,f,P)=>{let b=wt(t[g]);if(b===void 0){e[g]=`Scrivi ${P} (anche 0).`;return}if(b<0||b>f){e[g]=`Il valore deve essere tra 0 e ${f}.`;return}return b},o=s("proteine",x.macro,"le proteine"),l=s("carboidrati",x.macro,"i carboidrati"),a=s("grassi",x.macro,"i grassi"),p=s("minuti",x.minuti,"i minuti"),c=s("costoEuro",x.costo,"il costo"),y=t.procedimento.trim();if(y.length>x.procedimento&&(e.procedimento=`Il procedimento pu\xF2 avere al massimo ${x.procedimento} caratteri.`),Object.keys(e).length||o===void 0||l===void 0||a===void 0||p===void 0||c===void 0)return{errori:e};let d=g=>Math.round(g*10)/10;return{errori:e,pasto:{tipo:t.tipo,nome:n,ingredienti:i,kcal:Y(o,l,a),proteine:d(o),carboidrati:d(l),grassi:d(a),minuti:Math.round(p),costoEuro:Math.round(c*100)/100,procedimento:y,manuale:!0}}}function $t(t,e,n){let i=t.giorni[e];if(!i)throw new RangeError("Giorno inesistente");let r=o=>q.indexOf(o),s=i.pasti.length;for(;s>0&&r(i.pasti[s-1].tipo)>r(n.tipo);)s--;return{giorni:t.giorni.map((o,l)=>l!==e?o:{...o,pasti:[...o.pasti.slice(0,s),n,...o.pasti.slice(s)]})}}function Pt(t,e,n){let i=t.giorni[e]?.pasti[n];if(!i)throw new RangeError("Pasto inesistente");if(!i.manuale)throw new Error("Si possono togliere solo i pasti scritti o modificati da te");return{giorni:t.giorni.map((r,s)=>s!==e?r:{...r,pasti:r.pasti.filter((o,l)=>l!==n)})}}function vt(t,e){let n=new Set(t.giorni[e]?.pasti.map(i=>i.tipo));return q.find(i=>!n.has(i))??"spuntino"}globalThis.Mangiamo={esporta:{costruisciDocumento:dt,genera:ht,nomeFile:ft,ETICHETTA_FORMATO:et,FORMATI:Z,AMBITI:ut,MIME:K},pasto:{aggiungiPasto:$t,daPasto:bt,kcalDaMacro:Y,LIMITI:x,pastoVuoto:xt,tipoProposto:vt,togliPastoDelUtente:Pt,validaPasto:yt},spesa:{descriviCosto:G,formattaEuro:A}};})();
+</script>
 <script>
 const P=(t,n,k,p,c,g,m,e,i,pr)=>({t,n,k,p,c,g,m,e,i,pr});
 const MEMBRI=[
@@ -545,11 +613,7 @@ function mostra(){
     $("#avvisi").innerHTML=controlla(m).map(([c,t])=>`<div class="av ${c==="gr"?"gr":c==="att"?"att":"info"}">${esc(t)}</div>`).join("");
   }
   $("#piano").hidden=vista!=="piano"||!ha; $("#spesa").hidden=vista==="piano";
-  $("#piano").innerHTML=!ha?"":m.giorni.map((g,gi)=>`<div class="scheda"><h3>${esc(g.n)}</h3>`+g.p.map((p,pi)=>`
-    <div class="pasto"><div class="tipo">${p.t}</div><b>${esc(p.n)}</b>
-    <div class="m">${p.k} kcal · P ${p.p} · C ${p.c} · G ${p.g} · ${p.m} min · ${euro(p.e)} €</div>
-    <div>${p.i.map(x=>esc(x[0])+" "+x[1]+" g").join(", ")}</div><div class="mu">${esc(p.pr)}</div>
-    <div style="margin-top:6px"><button type="button" class="sec pic" data-g="${gi}" data-p="${pi}">Cambia pasto</button></div></div>`).join("")+`</div>`).join("");
+  $("#piano").innerHTML=!ha?"":htmlGiorni(m);
   const lista=voci(vista==="famiglia"?fam:(ha?[m]:[]));  // senza piano, niente ingredienti: solo i prodotti aggiunti
   $("#titvoci").textContent=vista==="famiglia"?"Dai piani di "+fam.map(x=>x.nome).join(", "):"Dal piano di "+m.nome;
   $("#titvoci").hidden=$("#elenco").hidden=lista.length===0;
@@ -560,8 +624,10 @@ function mostra(){
   $("#pa").textContent=vista==="famiglia"?"Aggiungi a "+m.nome:"Aggiungi";
   $("#presi").hidden=!prodotti.some(x=>x.q.preso);
   window._prodotti=prodotti.map(x=>x.q);
+  window._prodottiEsp=prodotti.map(({q,di})=>({testo:descrivi(q),preso:!!q.preso,...(vista==="famiglia"&&MEMBRI.length>1?{di:MEMBRI[di].nome}:{})}));
   const csp=vista==="famiglia"?(fam.length?htmlCostoFamiglia(fam):""):(ha?htmlCostoPersona(costoDi(m)):"");
   $("#costoS").innerHTML=csp; $("#costoS").hidden=!csp;
+  aggiornaEsporta();
   window._totale=vista==="famiglia"?(fam.length?eur(cent(fam.reduce((a,x)=>a+costoDi(x).sett,0))):""):(ha?eur(costoDi(m).tot):"");
   const sp=new Set([...document.querySelectorAll("#elenco input:checked")].map(i=>i.value));
   $("#elenco").innerHTML=lista.map(v=>`<li class="${sp.has(v.n)?"fatto":""}"><label><input type="checkbox" value="${esc(v.n)}" ${sp.has(v.n)?"checked":""}><span>${esc(v.n)}: ${nf(v.q)} g</span> ${v.c?"<em>(già in casa)</em>":""}</label></li>`).join("");
@@ -601,7 +667,120 @@ $("#prodotti").addEventListener("change",e=>{
 });
 $("#presi").onclick=()=>{(vista==="famiglia"?MEMBRI:[MEMBRI[att]]).forEach(m=>{m.d.prodotti=m.d.prodotti.filter(q=>!q.preso)});salvaFam();mostra()};
 $("#stampa").onclick=()=>{try{window.print()}catch(e){}};
+/* ---------- Modifica e aggiunta dei pasti da parte dell'utente (stesso codice dell'app: src/lib/pasto-utente.ts) ---------- */
+const M=window.Mangiamo;
+const num=t=>{const n=Number(String(t).trim().replace(",","."));return String(t).trim()!==""&&isFinite(n)?n:0};
+const aPasto=p=>({tipo:p.t,nome:p.n,ingredienti:p.i.map(([n,q])=>({nome:n,grammi:q})),kcal:p.k,proteine:p.p,carboidrati:p.c,grassi:p.g,minuti:p.m,costoEuro:p.e,procedimento:p.pr,...(p.manuale?{manuale:true}:{})});
+const daPastoApp=x=>({t:x.tipo,n:x.nome,i:x.ingredienti.map(i=>[i.nome,i.grammi]),k:x.kcal,p:x.proteine,c:x.carboidrati,g:x.grassi,m:x.minuti,e:x.costoEuro,pr:x.procedimento,...(x.manuale?{manuale:true}:{})});
+const aPiano=m=>({giorni:m.giorni.map(g=>({nome:g.n,pasti:g.p.map(aPasto)}))});
+const daPiano=pi=>pi.giorni.map(g=>({n:g.nome,p:g.pasti.map(daPastoApp)}));
+let edP=null; // pasto in modifica: {g, i (null = nuovo), campi, errori, togli}
+
+function htmlEditor(){
+  const c=edP.campi, er=edP.errori||{}, nuovo=edP.i===null;
+  const err=k=>er[k]?`<span class="errore" role="alert">${esc(er[k])}</span>`:"";
+  const kc=M.pasto.kcalDaMacro(num(c.proteine),num(c.carboidrati),num(c.grassi));
+  const campo=(k,et,modo)=>`<label style="flex:1 1 90px">${et}<input data-ed="${k}" value="${esc(c[k])}" inputmode="${modo}">${err(k)}</label>`;
+  return `<form class="editor" data-ed-form="1" novalidate><b>${nuovo?"Nuovo pasto":"Modifica il pasto"}</b>
+    ${nuovo?`<label>Tipo di pasto<select data-ed="tipo">${ORD.map(t=>`<option ${t===c.tipo?"selected":""}>${t}</option>`).join("")}</select>${err("tipo")}</label>`:""}
+    <label>Nome del pasto<input data-ed="nome" value="${esc(c.nome)}" maxlength="200" placeholder="es. Pasta e ceci">${err("nome")}</label>
+    <fieldset><legend>Ingredienti</legend>${c.ingredienti.map((x,i)=>`<div class="riga ing">
+      <label style="flex:3 1 130px">Ingrediente<input data-ed="ing-n" data-k="${i}" value="${esc(x.nome)}" maxlength="80" placeholder="es. ceci"></label>
+      <label style="flex:1 1 80px">Grammi<input data-ed="ing-g" data-k="${i}" value="${esc(x.grammi)}" inputmode="decimal" placeholder="es. 120"></label>
+      <button type="button" class="sec pic" data-az="togli-ing" data-k="${i}" aria-label="Togli ingrediente ${i+1}" ${c.ingredienti.length<2?"disabled":""}>Togli</button></div>`).join("")}${err("ingredienti")}
+      <div><button type="button" class="sec pic" data-az="agg-ing">Aggiungi ingrediente</button></div></fieldset>
+    <fieldset><legend>Valori del pasto</legend>
+      <div class="riga">${campo("proteine","Proteine (g)","decimal")}${campo("carboidrati","Carboidrati (g)","decimal")}${campo("grassi","Grassi (g)","decimal")}</div>
+      <p class="mu" aria-live="polite">Calorie: <b id="ed-kcal">${kc} kcal</b> (calcolate da proteine, carboidrati e grassi)</p>
+      <div class="riga">${campo("minuti","Minuti di preparazione","numeric")}${campo("costoEuro","Costo stimato (€)","decimal")}</div></fieldset>
+    <label>Come si prepara<textarea data-ed="procedimento" rows="4" maxlength="2000" placeholder="Scrivi i passaggi: tagliare, cuocere, condire…">${esc(c.procedimento)}</textarea>${err("procedimento")}</label>
+    <div class="riga"><button type="submit">${nuovo?"Aggiungi al piano":"Salva modifiche"}</button><button type="button" class="sec" data-az="annulla">Annulla</button>${!nuovo&&edP.togli?'<button type="button" class="sec" data-az="togli">Togli questo pasto</button>':""}</div></form>`;
+}
+function htmlGiorni(m){
+  return m.giorni.map((g,gi)=>`<div class="scheda"><h3>${esc(g.n)}</h3>`+g.p.map((p,pi)=>
+    edP&&edP.g===gi&&edP.i===pi?htmlEditor():`
+    <div class="pasto"><div class="tipo">${p.t}</div><b>${esc(p.n)}</b>${p.manuale?'<span class="tuo" title="Scritto o modificato da te">tuo</span>':""}
+    <div class="m">${p.k} kcal · P ${p.p} · C ${p.c} · G ${p.g} · ${p.m} min · ${euro(p.e)} €</div>
+    <div>${p.i.map(x=>esc(x[0])+" "+x[1]+" g").join(", ")}</div><div class="mu">${esc(p.pr)}</div>
+    <div class="riga" style="margin-top:6px"><button type="button" class="sec pic" data-g="${gi}" data-p="${pi}">Cambia pasto</button><button type="button" class="sec pic" data-mod="${gi}:${pi}">Modifica</button></div></div>`).join("")
+    +(edP&&edP.g===gi&&edP.i===null?htmlEditor():`<div><button type="button" class="sec pic" data-ag="${gi}">Aggiungi un pasto</button></div>`)+`</div>`).join("");
+}
+function applicaPasto(pasto){
+  const m=MEMBRI[att], pi=aPiano(m);
+  const nuovo=edP.i===null?M.pasto.aggiungiPasto(pi,edP.g,pasto):{giorni:pi.giorni.map((g,k)=>k!==edP.g?g:{...g,pasti:g.pasti.map((x,j)=>j===edP.i?pasto:x)})};
+  m.giorni=daPiano(nuovo); edP=null; salvaFam(); mostra();
+}
+function campoEditor(el){
+  const c=edP.campi, d=el.dataset.ed;
+  if(d==="ing-n"||d==="ing-g")c.ingredienti[+el.dataset.k][d==="ing-n"?"nome":"grammi"]=el.value; else c[d]=el.value;
+  const k=document.getElementById("ed-kcal"); if(k)k.textContent=M.pasto.kcalDaMacro(num(c.proteine),num(c.carboidrati),num(c.grassi))+" kcal";
+  const er=el.closest("label")&&el.closest("label").querySelector(".errore"); if(er)er.remove(); // l'errore di quel campo sparisce appena lo correggi
+}
+$("#piano").addEventListener("input",e=>{if(edP&&e.target.dataset&&e.target.dataset.ed)campoEditor(e.target)});
+$("#piano").addEventListener("submit",e=>{
+  if(!edP)return; e.preventDefault();
+  const r=M.pasto.validaPasto(edP.campi);
+  if(r.pasto)applicaPasto(r.pasto); else {edP.errori=r.errori; mostra()}
+});
+$("#piano").addEventListener("click",e=>{
+  const m=MEMBRI[att];
+  const mod=e.target.closest("[data-mod]"), ag=e.target.closest("[data-ag]"), az=e.target.closest("[data-az]");
+  if(mod){const [g,i]=mod.dataset.mod.split(":").map(Number); edP={g,i,campi:M.pasto.daPasto(aPasto(m.giorni[g].p[i])),errori:{},togli:!!m.giorni[g].p[i].manuale}; mostra(); const f=document.querySelector('[data-ed="nome"]'); if(f)f.focus(); return}
+  if(ag){const g=+ag.dataset.ag; edP={g,i:null,campi:M.pasto.pastoVuoto(M.pasto.tipoProposto(aPiano(m),g)),errori:{},togli:false}; mostra(); const f=document.querySelector('[data-ed="nome"]'); if(f)f.focus(); return}
+  if(!az||!edP)return;
+  const a=az.dataset.az;
+  if(a==="annulla"){edP=null; mostra()}
+  else if(a==="agg-ing"){edP.campi.ingredienti.push({nome:"",grammi:""}); mostra(); const f=document.querySelectorAll('[data-ed="ing-n"]'); if(f.length)f[f.length-1].focus()}
+  else if(a==="togli-ing"){edP.campi.ingredienti.splice(+az.dataset.k,1); mostra()}
+  else if(a==="togli"){m.giorni=daPiano(M.pasto.togliPastoDelUtente(aPiano(m),edP.g,edP.i)); edP=null; salvaFam(); mostra()}
+});
+
+/* ---------- Esportazione in PDF, Excel, Word e testo (stesso codice dell'app: src/lib/esporta) ---------- */
+let scaricamenti=null; // funzione di salvataggio di Claude, se questa pagina gira dentro Claude
+(async()=>{try{if(window.claude&&window.claude.use)scaricamenti=await window.claude.use("downloads")}catch(e){}})();
+$("#espo-a").innerHTML=M.esporta.AMBITI.map(a=>`<option value="${a.id}">${esc(a.nome)}</option>`).join("");
+$("#espo-b").innerHTML=M.esporta.FORMATI.map(f=>`<button type="button" class="sec" data-fmt="${f}">${esc(M.esporta.ETICHETTA_FORMATO[f])}</button>`).join("");
+function datiEsportazione(){
+  const m=MEMBRI[att], fam=MEMBRI.filter(x=>x.fatto), conFam=vista==="famiglia", ha=!!m.fatto&&m.giorni.length>0;
+  const persone=(conFam?fam:ha?[m]:[]).map(x=>{
+    const fb=fabbisogno(x.d), c=costoDi(x);
+    return {nome:x.nome,piano:aPiano(x),...(fb?{obiettivo:{kcal:fb.k,proteineG:fb.P,carboidratiG:fb.C,grassiG:fb.G}}:{}),
+      costo:{totale:c.tot,giorni:c.n,settimanale:c.sett,...(c.bud!==undefined?{budget:c.bud,differenza:c.diff}:{})},
+      avvisi:controlla(x).map(([g,t])=>({gravita:g,testo:t}))};
+  });
+  const voci=(window._voci||[]).map(v=>({nome:v.n,grammi:v.q,giaDisponibile:v.c})), prodotti=window._prodottiEsp||[];
+  const lista=voci.length||prodotti.length?{
+    titoloVoci:conFam?"Dai piani di "+fam.map(x=>x.nome).join(", "):"Dal piano di "+m.nome, voci, prodotti,
+    costo:conFam?(fam.length?"Totale stimato della famiglia: "+eur(cent(fam.reduce((a,x)=>a+costoDi(x).sett,0)))+" a settimana":undefined):(ha?M.spesa.descriviCosto((c=>({totale:c.tot,giorni:c.n,settimanale:c.sett,...(c.bud!==undefined?{budget:c.bud,differenza:c.diff}:{})}))(costoDi(m))):undefined),
+  }:undefined;
+  return {persone,lista,conFam};
+}
+function aggiornaEsporta(){
+  const {persone,lista}=datiEsportazione(), amb=$("#espo-a").value;
+  const manca=(amb!=="spesa"&&persone.length===0)?"Crea prima un piano per esportarlo.":(amb==="spesa"&&!lista)?"La lista della spesa è vuota.":"";
+  document.querySelectorAll("#espo-b button").forEach(b=>b.disabled=!!manca);
+  if(!$("#espo-m").dataset.esito)$("#espo-m").textContent=manca;
+}
+$("#espo-a").addEventListener("change",()=>{delete $("#espo-m").dataset.esito;$("#espo-m").textContent="";aggiornaEsporta()});
+async function esporta(formato){
+  const {persone,lista,conFam}=datiEsportazione(), ambito=$("#espo-a").value, data=new Date(), E=M.esporta;
+  const conPiano=ambito!=="spesa", conLista=ambito!=="piano";
+  const doc=E.costruisciDocumento({nomeApp:"Mangiamo",data,ambito,persone:conPiano?persone:[],lista:conLista?lista:undefined,famiglia:conFam});
+  const nome=E.nomeFile({nomeApp:"Mangiamo",ambito,persone:persone.map(p=>p.nome),data,formato}), bytes=E.genera(doc,formato);
+  const dire=t=>{$("#espo-m").dataset.esito="1";$("#espo-m").textContent=t};
+  if(scaricamenti){ // dentro Claude i file si salvano con la funzione apposita
+    try{await scaricamenti.save({filename:nome,data:bytes});dire("Creato "+nome)}
+    catch(e){dire(e&&e.code==="declined"?"Salvataggio annullato.":"Non sono riuscito a salvare il file.")}
+    return;
+  }
+  const url=URL.createObjectURL(new Blob([bytes],{type:E.MIME[formato]})), a=document.createElement("a");
+  a.href=url;a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  dire("Creato "+nome);
+}
+$("#espo-b").addEventListener("click",e=>{const b=e.target.closest("[data-fmt]");if(b&&!b.disabled)esporta(b.dataset.fmt).catch(()=>{$("#espo-m").dataset.esito="1";$("#espo-m").textContent="Non sono riuscito a creare il file. Riprova."})});
+
 function crea(tutti){
+  edP=null;
   const quali=tutti?MEMBRI:[MEMBRI[att]], senza=quali.filter(m=>!fabbisogno(m.d));
   if(senza.length){$("#msg").textContent="Controlla i dati di "+senza.map(m=>m.nome).join(", ")+": età da 14 anni, peso e altezza validi.";return}
   quali.forEach(m=>{costruisci(m);stimaPiano(m)});
@@ -610,7 +789,7 @@ function crea(tutti){
 }
 $("#f").addEventListener("submit",e=>{e.preventDefault();crea(false)});
 $("#tutti").onclick=()=>crea(true);
-$("#chips").addEventListener("click",e=>{const b=e.target.closest("[data-i]");if(b){att=+b.dataset.i;vista=MEMBRI[att].fatto?"piano":vista;conferma=false;carica()}});
+$("#chips").addEventListener("click",e=>{const b=e.target.closest("[data-i]");if(b){edP=null;att=+b.dataset.i;vista=MEMBRI[att].fatto?"piano":vista;conferma=false;carica()}});
 $("#nome").addEventListener("input",()=>{
   const m=MEMBRI[att]; m.nome=$("#nome").value.trim().slice(0,30)||"Persona";
   $("#lp").textContent="Profilo di "+m.nome; $("#vai").textContent="Crea il piano per "+m.nome; $("#rim").textContent="Rimuovi "+m.nome;

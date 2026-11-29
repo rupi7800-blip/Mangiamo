@@ -8,10 +8,16 @@ import { riepilogoFabbisogno } from "@/lib/fabbisogno";
 import PannelloIA, { type Registro } from "./PannelloIA";
 import ListaSpesa from "./ListaSpesa";
 import RipartoPasti from "./RipartoPasti";
+import Esporta from "./Esporta";
+import EditorPasto from "./EditorPasto";
+import { aggiungiPasto, daPasto, pastoVuoto, tipoProposto, togliPastoDelUtente, type Pasto } from "@/lib/pasto-utente";
+import { ricalcolaEsito } from "@/lib/ricalcolo";
+import { sostituisciPastoNelPiano } from "@/lib/spesa";
+import type { ListaEsportata, PersonaEsportata } from "@/lib/esporta/index";
 import { CostoFamiglia, CostoSpesa } from "./CostoSpesa";
-import { formattaEuro, riepilogoCosto, sommaCosti } from "@/lib/spesa";
+import { descriviCosto, formattaEuro, riepilogoCosto, sommaCosti } from "@/lib/spesa";
 import { inTesto, ripartoPredefinito } from "@/lib/riparto";
-import type { ProdottoSpesa } from "@/lib/prodotti";
+import { descriviProdotto, type ProdottoSpesa } from "@/lib/prodotti";
 import {
   budgetDi, costruisciCorpo, giorniValidi, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
 } from "@/lib/famiglia";
@@ -58,6 +64,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const [errore, setErrore] = useState("");
   const [vista, setVista] = useState<"piano" | "spesa" | "famiglia">("piano");
   const [presi, setPresi] = useState<string[]>([]);
+  const [editor, setEditor] = useState<{ giorno: number; indice: number | null } | null>(null); // pasto in modifica (indice null = nuovo)
   const inCorso = useRef(false);
 
   // Carica la chiave IA (solo su questo dispositivo) e le persone dall'archivio.
@@ -171,7 +178,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     const resto = membri.filter((m) => m.id !== attivo.id);
     setMembri(resto); setAttivoId(resto[0].id); setConferma(false);
   }
-  const scegli = (id: string) => { setAttivoId(id); setConferma(false); setErrore(""); setPresi([]); };
+  const scegli = (id: string) => { setEditor(null); setAttivoId(id); setConferma(false); setErrore(""); setPresi([]); };
 
   /** Crea il piano di una persona. Restituisce false se c'è stato un errore. */
   async function creaPer(m: Membro): Promise<boolean> {
@@ -191,6 +198,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   async function crea(tutti: boolean) {
     if (inCorso.current) return;
     if (!chiave.trim()) { setErrore("Inserisci prima la tua chiave IA."); return; }
+    setEditor(null);
     inCorso.current = true; setErrore(""); setPresi([]);
     try {
       for (const m of tutti ? membri : [attivo]) if (!(await creaPer(m))) break;
@@ -200,6 +208,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
   async function cambiaPasto(giorno: number, pasto: number) {
     if (!esito || inCorso.current) return;
+    setEditor(null);
     inCorso.current = true; setLavoro("pasto"); setErrore("");
     try {
       const res = await fetch("/api/sostituisci", {
@@ -213,6 +222,14 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     finally { setLavoro(null); inCorso.current = false; }
   }
 
+  /** Applica una modifica del piano fatta dall'utente: rifà controlli e spesa nel browser, senza chiamare l'IA. */
+  const cambiaPiano = (f: (p: Esito["piano"]) => Esito["piano"]) => {
+    if (!esito) return;
+    modifica(attivo.id, (m) => (m.esito ? { ...m, esito: ricalcolaEsito(m.esito, f(m.esito.piano)) } : m));
+    setEditor(null);
+  };
+  const salvaPastoUtente = (giorno: number, indice: number | null, pasto: Pasto) =>
+    cambiaPiano((p) => (indice === null ? aggiungiPasto(p, giorno, pasto) : sostituisciPastoNelPiano(p, giorno, indice, pasto)));
   const conPiano = membri.filter((m) => m.esito);
   const spesaFamiglia = unisciSpesa(conPiano.map((m) => (m.esito as Esito).spesa));
   const cambiaProdotti = (id: string, prodotti: ProdottoSpesa[]) =>
@@ -223,6 +240,20 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const costoFamiglia = sommaCosti(costiPersone.map((c) => c.r));
   // Senza piano la lista funziona lo stesso, con i soli prodotti aggiunti a mano.
   const vistaAttiva = vista === "piano" && !esito ? "spesa" : vista;
+  // Cosa si può esportare: i piani (della persona o di tutta la famiglia) e la lista della spesa.
+  const personeEsp: PersonaEsportata[] = (vistaAttiva === "famiglia" ? conPiano : esito ? [attivo] : []).map((m) => {
+    const e = m.esito as Esito;
+    return { nome: m.nome, piano: e.piano, obiettivo: e.obiettivo, costo: riepilogoCosto(e.piano, budgetDi(m.dati)), avvisi: e.avvisi };
+  });
+  const inFamiglia = vistaAttiva === "famiglia" && membri.length > 1;
+  const prodottiEsp = (vistaAttiva === "famiglia" ? membri : [attivo]).flatMap((m) =>
+    m.dati.prodotti.map((p) => ({ testo: descriviProdotto(p), preso: !!p.preso, ...(inFamiglia ? { di: m.nome } : {}) })));
+  const vociEsp = vistaAttiva === "famiglia" ? spesaFamiglia : esito?.spesa ?? [];
+  const listaEsp: ListaEsportata | undefined = vociEsp.length || prodottiEsp.length ? {
+    titoloVoci: vistaAttiva === "famiglia" ? `Dai piani di ${conPiano.map((m) => m.nome).join(", ")}` : `Dal piano di ${attivo.nome}`,
+    voci: vociEsp, prodotti: prodottiEsp,
+    costo: vistaAttiva === "famiglia" ? (conPiano.length ? `Totale stimato della famiglia: ${formattaEuro(costoFamiglia.settimanale)} a settimana` : undefined) : costoAttivo ? descriviCosto(costoAttivo) : undefined,
+  } : undefined;
   const occupato = lavoro !== null;
 
   if (pronto && primoAvvio) {
@@ -377,16 +408,29 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             <div className="scheda" key={gi}>
               <h3>{g.nome}</h3>
               {g.pasti.map((p, pi) => (
+                editor && editor.giorno === gi && editor.indice === pi ? (
+                  <EditorPasto key={`${pi}-${p.nome}`} nuovo={false} tipoModificabile={false} iniziale={daPasto(p)}
+                    salva={(x) => salvaPastoUtente(gi, pi, x)} annulla={() => setEditor(null)}
+                    togli={p.manuale ? () => cambiaPiano((pp) => togliPastoDelUtente(pp, gi, pi)) : undefined} />
+                ) : (
                 <div className="pasto" key={pi}>
-                  <b>{p.tipo}: {p.nome}</b>
+                  <b>{p.tipo}: {p.nome}</b>{p.manuale && <span className="tuo" title="Scritto o modificato da te">tuo</span>}
                   <div className="macro">{p.kcal} kcal · P {p.proteine} · C {p.carboidrati} · G {p.grassi} · {p.minuti} min · {p.costoEuro} €</div>
                   <div>{p.ingredienti.map((x) => `${x.nome} ${x.grammi} g`).join(", ")}</div>
                   <small>{p.procedimento}</small>
-                  <div><button type="button" className="sec pic" disabled={occupato} onClick={() => cambiaPasto(gi, pi)}>
-                    {lavoro === "pasto" ? "Cerco…" : "Cambia pasto"}
-                  </button></div>
+                  <div className="riga">
+                    <button type="button" className="sec pic" disabled={occupato} onClick={() => cambiaPasto(gi, pi)}>
+                      {lavoro === "pasto" ? "Cerco…" : "Cambia pasto"}
+                    </button>
+                    <button type="button" className="sec pic" disabled={occupato} onClick={() => setEditor({ giorno: gi, indice: pi })}>Modifica</button>
+                  </div>
                 </div>
+                )
               ))}
+              {editor && editor.giorno === gi && editor.indice === null
+                ? <EditorPasto nuovo tipoModificabile iniziale={pastoVuoto(tipoProposto(esito.piano, gi))}
+                    salva={(x) => salvaPastoUtente(gi, null, x)} annulla={() => setEditor(null)} />
+                : <div><button type="button" className="sec pic" disabled={occupato} onClick={() => setEditor({ giorno: gi, indice: null })}>Aggiungi un pasto</button></div>}
             </div>
           ))}
 
@@ -411,6 +455,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
               attivoId={attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi}
             />
           )}
+          <Esporta nomeApp={NOME_APP} persone={personeEsp} lista={listaEsp} famiglia={vistaAttiva === "famiglia"} />
           <p><i>Indicazioni generali, non sostituiscono il parere di medico o dietista.</i></p>
         </section>
       )}
