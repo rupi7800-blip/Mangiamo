@@ -8,7 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { modello, scelteDaIntestazione } from "@/lib/modelli";
 import { listaSpesa, sostituisciPastoNelPiano } from "@/lib/spesa";
 import { frequenzeRispettate, giorniAttesi, pastoHa } from "@/lib/frequenze";
-import { alimentiDelPasto, alimentiRipetuti, valutaPasto } from "@/lib/qualita";
+import { alimentiDelPasto, alimentiRipetuti, pastiUguali, valutaPasto } from "@/lib/qualita";
 import { sommaConsumo, type Consumo } from "@/lib/modelli";
 
 const corpoSchema = z.object({
@@ -37,7 +37,9 @@ export async function POST(req: Request) {
       : "";
     // Mai lo stesso alimento due volte nello stesso giorno (nel limite del possibile): l'IA conosce cosa c'è già negli altri pasti.
     const giaNelGiorno = [...new Set(piano.giorni[giorno].pasti.filter((_, i) => i !== pasto).flatMap((p) => [...alimentiDelPasto(p)]))];
-    const nonRipetere = giaNelGiorno.length ? `Nello stesso giorno ci sono già questi alimenti, non ripeterli: ${giaNelGiorno.join(", ")}.` : "";
+    const giaNelPiano = [...new Set(piano.giorni.flatMap((g) => g.pasti.map((p) => p.nome)))];
+    const nonRipetere = (giaNelGiorno.length ? `Nello stesso giorno ci sono già questi alimenti, non ripeterli: ${giaNelGiorno.join(", ")}. ` : "") +
+      (giaNelPiano.length ? `Mai lo stesso pasto due volte nella settimana: non usare nessuno di questi piatti già presenti: ${giaNelPiano.join("; ")}.` : "");
     let uso: Consumo = { input: 0, output: 0 }, nuovo: Awaited<ReturnType<typeof sostituisciPasto>>["pasto"] | null = null;
     let aggiornato = piano;
     let evita = "";
@@ -50,6 +52,7 @@ export async function POST(req: Request) {
       // Il piatto deve anche essere sensato (una sola fonte proteica, nome veritiero...): altrimenti si chiede di nuovo, e all'ultimo tentativo si accetta con l'avviso.
       const difetti = [
         ...valutaPasto(x.pasto, piano.giorni[giorno].nome).filter((a) => a.gravita !== "info").map((a) => a.testo),
+        ...(piano.giorni.flatMap((g, gi) => g.pasti.filter((_, pi) => !(gi === giorno && pi === pasto))).some((o) => pastiUguali(o, x.pasto)) ? [`«${x.pasto.nome}» è già presente nel piano`] : []),
         ...alimentiRipetuti(prova.giorni[giorno]).filter((a) => a.gruppo).map((a) => `«${a.alimento}» è già in un altro pasto dello stesso giorno`),
       ];
       if (regge && (difetti.length === 0 || t === 2)) { nuovo = x.pasto; aggiornato = prova; }

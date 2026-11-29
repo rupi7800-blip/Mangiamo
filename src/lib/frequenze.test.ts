@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { costruisciCorpo, DATI_INIZIALI, nuovoMembro, leggiFamiglia } from "./famiglia";
 import { GIORNI_SETTIMANA, richiestaSchema } from "./schema";
-import { costruisciRichiesta, giorniAttesi, gerarchiaObblighi } from "./ia";
+import { costruisciRichiesta, giorniAttesi, gerarchiaObblighi, ELENCO_LEGUMI } from "./ia";
 import { analizzaPiano } from "./bilancio";
 
 const profilo = { sesso: "uomo", eta: 40, pesoKg: 80, altezzaCm: 180, attivita: "moderata", obiettivo: "mantenere" } as const;
@@ -123,5 +123,17 @@ describe("gerarchia degli obblighi nel prompt", () => {
   });
   it("nessun obbligo (solo «mai»): niente gerarchia", () => {
     expect(gerarchiaObblighi({ ...base, frequenze: [{ alimento: "glutine", volteSettimana: 0 }] })).toBe("");
+  });
+});
+
+describe("prompt: pasti sempre diversi e legumi", () => {
+  it("regola «mai lo stesso pasto nella settimana» nelle istruzioni e elenco dei legumi quando servono", () => {
+    const base = { profilo, alimentazione: "mediterranea" } as const;
+    const con = costruisciRichiesta(richiestaSchema.parse({ ...base, frequenze: [{ alimento: "legumi", volteSettimana: 4 }], frequenzeTassative: true }), obiettivo);
+    expect(con).toContain(ELENCO_LEGUMI);
+    expect(ELENCO_LEGUMI).toContain("ceci neri");
+    expect(ELENCO_LEGUMI).toContain("cicerchie");
+    const senza = costruisciRichiesta(richiestaSchema.parse({ ...base, frequenze: [{ alimento: "pesce", volteSettimana: 3 }], frequenzeTassative: true }), obiettivo);
+    expect(senza).not.toContain(ELENCO_LEGUMI);
   });
 });

@@ -234,6 +234,16 @@ describe("rispettare le frequenze senza alterare i piatti", () => {
     expect(comuni("pollo", "manzo")).toEqual([]);
     expect(comuni("ceci", "lenticchie")).toEqual([]);
   });
+  it("«legumi» 4 volte: si usano legumi diversi, non sempre gli stessi", () => {
+    const p = piano(sette(() => PESCE), sette(() => RISO));
+    const tipi = ["ceci", "lenticchie", "fagioli borlotti", "cicerchie", "ceci neri", "piselli"];
+    const cand = (tipo: string, alimento: string) => (alimento === "legumi" ? tipi.map((l) => pasto(tipo, `${l} con patate e zucchine`, [{ nome: l, categoria: "legumi" }, { nome: "patate", categoria: "tuberi" }, { nome: "zucchine", categoria: "verdura" }])) : []);
+    const e = rispettaFrequenze(p, [f("legumi", 4)], 7, { candidati: cand });
+    expect(e.rispettato).toBe(true);
+    const usati = e.piano.giorni.flatMap((g) => g.pasti.flatMap((m) => m.ingredienti.filter((i) => i.categoria === "legumi").map((i) => i.nome)));
+    expect(usati).toHaveLength(4);
+    expect(new Set(usati).size).toBe(4);                                      // quattro legumi diversi
+  });
   it("più frequenze insieme: nessuna mossa ne rompe un'altra", () => {
     const p = piano(sette((i) => (i % 2 ? PESCE : LEGUMI)), sette((i) => (i % 3 === 0 ? CARNE : RISO)));
     const fr = [f("pesce", 3), f("ceci", 3), f("pollo", 3)];

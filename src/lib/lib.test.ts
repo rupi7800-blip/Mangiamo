@@ -33,7 +33,9 @@ describe("bilancio", () => {
   // un solo alimento del gruppo per giorno: l'alimento sta nella cena, colazione e pranzo hanno cibi diversi
   const tre = (nome: string) => ["colazione", "pranzo", "cena"].map((tipo) => ({ ...pasto(920, nome, 40, 100, 40), tipo, ingredienti: [{ nome: tipo === "cena" ? nome : tipo === "pranzo" ? "mela" : "avena", grammi: 100 }] }));
   it("nessun avviso grave se il piano è in linea", () => {
-    const a = analizzaPiano(settimana(tre("pesce")), r, obiettivo);
+    // ogni giorno ha pasti diversi (regola «mai lo stesso pasto nella settimana»)
+    const piano = { giorni: GIORNI_SETTIMANA.map((nome, i) => ({ nome, pasti: tre("pesce").map((p) => ({ ...p, nome: `${p.nome} ${p.tipo} ${i}`, ingredienti: [...p.ingredienti, { nome: `contorno ${i}`, grammi: 50 }] })) })) };
+    const a = analizzaPiano(piano, r, obiettivo);
     expect(a.filter((x) => x.gravita !== "info")).toEqual([]);
   });
   it("segnala calorie sotto il metabolismo basale e frequenze mancanti", () => {
