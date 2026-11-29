@@ -2,12 +2,17 @@ import type { Avviso } from "./bilancio";
 import type { Piano } from "./schema";
 import type { VoceSpesa } from "./spesa";
 import type { Consumo } from "./modelli";
+import { pulisciProdotti, type ProdottoSpesa } from "./prodotti";
+import { TIPI_PASTO } from "./schema";
+import { ripartoValido, type RipartoTesto } from "./riparto";
 
 /** Valori dei campi del modulo di una persona (i numeri restano testo finché non si invia). */
 export type Dati = {
   sesso: string; eta: string; peso: string; altezza: string; attivita: string; obiettivo: string;
   alimentazione: string; patologie: string[]; esigenze: string; kcal: string;
   pasti: string[]; giorni: string; minuti: string; budget: string; ingredienti: string; frequenze: string;
+  prodotti: ProdottoSpesa[]; // prodotti aggiunti a mano alla lista della spesa
+  riparto: RipartoTesto; // percentuali delle calorie per pasto scelte dall'utente (vuoto = quote di partenza)
 };
 
 export type Esito = {
@@ -22,7 +27,7 @@ export type Membro = { id: string; nome: string; dati: Dati; esito: Esito | null
 export const DATI_INIZIALI: Dati = {
   sesso: "uomo", eta: "40", peso: "75", altezza: "175", attivita: "moderata", obiettivo: "mantenere",
   alimentazione: "mediterranea", patologie: [], esigenze: "", kcal: "",
-  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "",
+  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", prodotti: [], riparto: {},
 };
 
 /** Identificativo UUID v4 (serve anche all'archivio online). */
@@ -36,19 +41,28 @@ export function nuovoId(): string {
 }
 
 export function nuovoMembro(nome: string, dati: Dati = DATI_INIZIALI): Membro {
-  return { id: nuovoId(), nome: nome.trim() || "Persona", dati: { ...dati, patologie: [], pasti: [...dati.pasti] }, esito: null };
+  return { id: nuovoId(), nome: nome.trim() || "Persona", dati: { ...dati, patologie: [], pasti: [...dati.pasti], prodotti: [], riparto: {} }, esito: null };
 }
 
 const lista = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 const num = (s: string) => (s.trim() === "" ? undefined : Number(s.replace(",", ".")));
 
+/** Numero di giorni del piano: sempre un intero da 1 a 7 (7 se manca o non è valido). */
+export function giorniValidi(v: unknown): number {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 ? Math.min(7, n) : 7;
+}
+
 /** Trasforma i campi del modulo nel corpo della richiesta per l'API. */
 export function costruisciCorpo(d: Dati) {
+  const pasti = TIPI_PASTO.filter((t) => d.pasti.includes(t));
+  const riparto = ripartoValido(d.riparto, pasti);
   return {
+    ...(riparto ? { ripartoPasti: riparto } : {}),
     profilo: { sesso: d.sesso, eta: num(d.eta), pesoKg: num(d.peso), altezzaCm: num(d.altezza), attivita: d.attivita, obiettivo: d.obiettivo },
     alimentazione: d.alimentazione, patologie: d.patologie, esigenze: d.esigenze.trim() || undefined,
     kcalManuali: num(d.kcal), ingredienti: lista(d.ingredienti),
-    giorni: num(d.giorni) ?? 7, pastiPerGiorno: d.pasti, minutiPerPasto: num(d.minuti) ?? 30,
+    giorni: giorniValidi(d.giorni), pastiPerGiorno: pasti, minutiPerPasto: num(d.minuti) ?? 30,
     budgetSettimanaleEuro: num(d.budget),
     frequenze: lista(d.frequenze).map((s) => {
       const [alimento, volte] = s.split(":");
@@ -75,7 +89,7 @@ export function leggiFamiglia(testo: string | null): { membri: Membro[]; attivo:
     if (!o || !Array.isArray(o.membri) || o.membri.length === 0) return null;
     const membri: Membro[] = o.membri
       .filter((m: any) => m && typeof m.id === "string" && typeof m.nome === "string" && m.dati)
-      .map((m: any) => ({ id: m.id, nome: m.nome, dati: { ...DATI_INIZIALI, ...m.dati }, esito: m.esito ?? null }));
+      .map((m: any) => ({ id: m.id, nome: m.nome, dati: { ...DATI_INIZIALI, ...m.dati, prodotti: pulisciProdotti(m.dati.prodotti) }, esito: m.esito ?? null }));
     if (!membri.length) return null;
     return { membri, attivo: membri.some((m) => m.id === o.attivo) ? o.attivo : membri[0].id };
   } catch { return null; }

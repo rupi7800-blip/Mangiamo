@@ -10,10 +10,11 @@ import { POST as ESTRAI } from "@/app/api/estrai/route";
 import { POST as SOSTITUISCI } from "@/app/api/sostituisci/route";
 
 const pasto = (tipo: string) => ({ tipo, nome: "Piatto", ingredienti: [{ nome: "riso", grammi: 80 }], kcal: 920, proteine: 40, carboidrati: 100, grassi: 40, minuti: 20, costoEuro: 3, procedimento: "Cuoci." });
-const piano = { giorni: [{ nome: "Lunedì", pasti: [pasto("colazione"), pasto("pranzo"), pasto("cena")] }] };
+const GIORNI = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
+const piano = { giorni: GIORNI.map((nome) => ({ nome, pasti: [pasto("colazione"), pasto("pranzo"), pasto("cena")] })) };
 const ok = (testo: string) => ({ content: [{ type: "text", text: testo }], stop_reason: "end_turn", usage: { input_tokens: 1000, output_tokens: 200 } });
 const profilo = { sesso: "uomo", eta: 40, pesoKg: 80, altezzaCm: 180, attivita: "moderata", obiettivo: "mantenere" };
-const chiama = (corpo: object, chiave = "sk-x") => POST(new Request("http://x/api/piano", { method: "POST", headers: { "x-chiave-ia": chiave }, body: JSON.stringify(corpo) }));
+const chiama = (corpo: object, chiave = "sk-x", modelli?: object) => POST(new Request("http://x/api/piano", { method: "POST", headers: { "x-chiave-ia": chiave, ...(modelli ? { "x-modelli": JSON.stringify(modelli) } : {}) }, body: JSON.stringify(corpo) }));
 const modelliUsati = () => crea.mock.calls.map((c) => c[0].model as string);
 
 beforeEach(() => {
@@ -23,7 +24,7 @@ beforeEach(() => {
 });
 
 describe("API piano", () => {
-  const base = { profilo, alimentazione: "mediterranea", giorni: 1, kcalManuali: 2760 };
+  const base = { profilo, alimentazione: "mediterranea", kcalManuali: 2760 };
 
   it("caso semplice: mai Opus", async () => {
     const res = await chiama({ ...base, patologie: ["diabete"] });
@@ -65,10 +66,38 @@ describe("API piano", () => {
     const res = await chiama({ ...base, kcalManuali: 5000, patologie: [] });
     const dati = await res.json();
     expect(res.status).toBe(200);
-    expect(dati.piano.giorni).toHaveLength(1);
+    expect(dati.piano.giorni).toHaveLength(7);
     expect(dati.avvisi.some((a: { testo: string }) => a.testo.includes("Non è stato possibile correggere"))).toBe(true);
     expect(dati.consumo).toEqual({ input: 2000, output: 400 });
     expect(crea).toHaveBeenCalledTimes(2);
+  });
+
+  it("con 3 giorni richiesti, il piano di 3 giorni va bene e non serve correggerlo per i giorni", async () => {
+    const tre = { giorni: piano.giorni.slice(0, 3) };
+    crea.mockImplementation(async () => ok(JSON.stringify(tre)));
+    const res = await chiama({ ...base, giorni: 3, patologie: [] });
+    const dati = await res.json();
+    expect(res.status).toBe(200);
+    expect(dati.piano.giorni).toHaveLength(3);
+    expect(dati.avvisi.some((a: { testo: string }) => a.testo.includes("giorni invece di"))).toBe(false);
+    expect(crea.mock.calls[0][0].messages[0].content).toContain("3 giorni (Lunedì, Martedì, Mercoledì)");
+  });
+
+  it("se l'IA restituisce un numero di giorni sbagliato, chiede una correzione", async () => {
+    let n = 0;
+    crea.mockImplementation(async () => ok(JSON.stringify(++n === 1 ? { giorni: piano.giorni.slice(0, 3) } : piano)));
+    const res = await chiama({ ...base, giorni: 7, patologie: [] });
+    const dati = await res.json();
+    expect(res.status).toBe(200);
+    expect(crea.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(crea.mock.calls[1][0].messages[0].content).toContain("3 giorni invece di 7");
+    expect(dati.piano.giorni).toHaveLength(7);
+    expect(dati.avvisi.some((a: { testo: string }) => a.testo.includes("giorni invece di"))).toBe(false);
+  });
+
+  it("rifiuta un numero di giorni fuori da 1-7 senza chiamare l'IA", async () => {
+    for (const giorni of [0, 8, 2.5]) expect((await chiama({ ...base, giorni, patologie: [] })).status).toBe(400);
+    expect(crea).not.toHaveBeenCalled();
   });
 
   it("la prima risposta troncata dà un errore chiaro", async () => {
@@ -95,6 +124,27 @@ describe("API piano", () => {
       { ...base, frequenze: Array(31).fill({ alimento: "pesce", volteSettimana: 1 }) },
     ]) expect((await chiama(corpo)).status).toBe(400);
     expect(crea).not.toHaveBeenCalled();
+  });
+
+  it("usa il modello scelto dall'utente e ignora i nomi non ammessi", async () => {
+    await chiama({ ...base, patologie: [] }, "sk-x", { piano: "claude-haiku-5-5" });
+    expect(modelliUsati().every((m) => m === "claude-haiku-5-5")).toBe(true);
+    crea.mockClear();
+    await chiama({ ...base, patologie: [] }, "sk-x", { piano: "modello-inventato" });
+    expect(modelliUsati().every((m) => m === "claude-sonnet-5-5")).toBe(true);
+  });
+
+  it("la revisione si può spegnere dal pannello", async () => {
+    const res = await chiama({ ...base, patologie: ["diabete", "ipertensione"] }, "sk-x", { revisione: "off" });
+    expect(res.status).toBe(200);
+    expect(modelliUsati()).not.toContain("claude-opus-5-5");
+  });
+
+  it("riporta i consumi per compito e modello, per il pannello", async () => {
+    const dati = await (await chiama({ ...base, patologie: ["diabete", "ipertensione"] }, "sk-x", { revisione: "claude-sonnet-5-5" })).json();
+    expect(dati.consumi.revisione).toEqual({ input: 1000, output: 200, modello: "claude-sonnet-5-5" });
+    expect(dati.consumi.piano.modello).toBe("claude-sonnet-5-5");
+    expect(dati.consumi.piano.input + dati.consumi.revisione.input).toBe(dati.consumo.input);
   });
 
   it("senza chiave risponde 401 e non chiama l'IA", async () => {
@@ -124,7 +174,7 @@ describe("API estrai", () => {
 
 describe("API sostituisci", () => {
   const corpo = (extra = {}) => ({
-    richiesta: { profilo, alimentazione: "mediterranea", giorni: 1 }, piano, giorno: 0, pasto: 1, ...extra,
+    richiesta: { profilo, alimentazione: "mediterranea" }, piano, giorno: 0, pasto: 1, ...extra,
   });
   const chiamaS = (c: object, chiave = "sk-x") => SOSTITUISCI(new Request("http://x", { method: "POST", headers: { "x-chiave-ia": chiave }, body: JSON.stringify(c) }));
 

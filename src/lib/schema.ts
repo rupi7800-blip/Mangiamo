@@ -8,6 +8,7 @@ export const PATOLOGIE = [
 ] as const;
 export const OBIETTIVI = ["dimagrire", "mantenere", "aumentare"] as const;
 export const ATTIVITA = ["sedentario", "leggera", "moderata", "intensa", "molto-intensa"] as const;
+export const GIORNI_SETTIMANA = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"] as const;
 export const TIPI_PASTO = ["colazione", "spuntino", "pranzo", "merenda", "cena"] as const;
 
 export const richiestaSchema = z.object({
@@ -24,15 +25,23 @@ export const richiestaSchema = z.object({
   esigenze: z.string().max(300).optional(), // es. "turni di notte", "gara di ciclismo"
   kcalManuali: z.number().int().min(1000).max(6000).optional(),
   ingredienti: z.array(z.string().trim().min(1).max(80)).max(80).default([]),
-  giorni: z.number().int().min(1).max(7).default(7),
+  giorni: z.number().int().min(1).max(7).default(7), // da 1 a 7 giorni, a partire da lunedì
   pastiPerGiorno: z.array(z.enum(TIPI_PASTO)).min(1).max(5)
     .refine((a) => new Set(a).size === a.length, "Pasti ripetuti").default(["colazione", "pranzo", "cena"]),
   minutiPerPasto: z.number().int().min(5).max(240).default(30),
   budgetSettimanaleEuro: z.number().min(5).max(1000).optional(),
+  // Percentuali delle calorie giornaliere per pasto, scelte dall'utente (se assenti valgono quelle di partenza).
+  ripartoPasti: z.partialRecord(z.enum(TIPI_PASTO), z.number().int().min(1).max(90)).optional(),
   frequenze: z.array(z.object({
     alimento: z.string().trim().min(1).max(60),
     volteSettimana: z.number().int().min(0).max(21),
   })).max(30).default([]),
+}).superRefine((r, ctx) => {
+  // La distribuzione delle calorie, se c'è, riguarda esattamente i pasti scelti.
+  if (!r.ripartoPasti) return;
+  const scelti = new Set<string>(r.pastiPerGiorno), dati = Object.keys(r.ripartoPasti);
+  if (dati.length !== scelti.size || !dati.every((t) => scelti.has(t)))
+    ctx.addIssue({ code: "custom", path: ["ripartoPasti"], message: "La distribuzione deve riguardare esattamente i pasti scelti" });
 });
 export type Richiesta = z.infer<typeof richiestaSchema>;
 

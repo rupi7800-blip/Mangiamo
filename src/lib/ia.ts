@@ -1,8 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { pastoSchema, pianoSchema, type Piano, type Richiesta } from "./schema";
-import { MAX_TOKEN, maxTokenPiano, modello, type Compito, type Consumo } from "./modelli";
-import type { Macro } from "./nutrition";
+import { GIORNI_SETTIMANA, pastoSchema, pianoSchema, type Piano, type Richiesta } from "./schema";
+import { MAX_TOKEN, maxTokenPiano, modello, type Compito, type Consumo, type Scelte } from "./modelli";
+import { kcalPerPasto, type Macro } from "./nutrition";
 import { REGOLE_ALIMENTAZIONE, REGOLE_PATOLOGIE } from "./profili";
 import type { Avviso } from "./bilancio";
 
@@ -36,7 +36,8 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
     r.esigenze ? `Esigenze particolari: ${r.esigenze}` : "",
     `Persona: ${r.profilo.sesso}, ${r.profilo.eta} anni, ${r.profilo.pesoKg} kg, ${r.profilo.altezzaCm} cm, attività ${r.profilo.attivita}, obiettivo ${r.profilo.obiettivo}.`,
     `Obiettivo giornaliero: ${obiettivo.kcal} kcal, proteine ${obiettivo.proteineG} g, carboidrati ${obiettivo.carboidratiG} g, grassi ${obiettivo.grassiG} g.`,
-    `Giorni: ${r.giorni}. Pasti al giorno: ${r.pastiPerGiorno.join(", ")}.`,
+    `Piano di esattamente ${r.giorni} ${r.giorni === 1 ? "giorno" : "giorni"} (${GIORNI_SETTIMANA.slice(0, r.giorni).join(", ")}), con questi nomi e in questo ordine${r.giorni === 7 ? ": è un piano settimanale completo" : ""}. Ogni giorno deve avere tutti questi pasti, né più né meno, in quest'ordine: ${r.pastiPerGiorno.join(", ")}.`,
+    `${r.ripartoPasti ? "Calorie per pasto scelte dall'utente (rispettale, con uno scarto massimo del 10%)" : "Calorie indicative per pasto"}: ${Object.entries(kcalPerPasto(obiettivo.kcal, r.pastiPerGiorno, r.ripartoPasti)).map(([t, k]) => `${t} circa ${k} kcal`).join(", ")}. Spuntino e merenda sono piccoli: frutta, yogurt, frutta secca, pane e simili.`,
     `Tempo massimo per pasto: ${r.minutiPerPasto} minuti.`,
     r.budgetSettimanaleEuro ? `Budget settimanale: ${r.budgetSettimanaleEuro} €.` : "",
     r.ingredienti.length ? `Ingredienti disponibili (usali in via prioritaria, puoi aggiungerne altri): ${r.ingredienti.join(", ")}.` : "",
@@ -58,11 +59,11 @@ type Pasto = Piano["giorni"][0]["pasti"][0];
 
 /** Una sola chiamata all'IA: sceglie il modello in base al compito e riporta i token consumati. */
 export async function chiedi(o: {
-  compito: Compito; sistema: string; utente: string; maxTokens: number; apiKey: string;
+  compito: Compito; sistema: string; utente: string; maxTokens: number; apiKey: string; scelte?: Scelte;
 }): Promise<{ testo: string; uso: Consumo }> {
   const client = new Anthropic({ apiKey: o.apiKey });
   const risposta = await client.messages.create({
-    model: modello(o.compito),
+    model: modello(o.compito, process.env, o.scelte),
     max_tokens: o.maxTokens,
     system: o.sistema,
     messages: [{ role: "user", content: o.utente }],
@@ -79,10 +80,10 @@ function estraiOggetto(testo: string): unknown {
 }
 
 export async function generaPiano(
-  r: Richiesta, obiettivo: Macro, avvisiPrecedenti: Avviso[] = [], apiKey = "",
+  r: Richiesta, obiettivo: Macro, avvisiPrecedenti: Avviso[] = [], apiKey = "", scelte: Scelte = {},
 ): Promise<{ piano: Piano; uso: Consumo }> {
   const { testo, uso } = await chiedi({
-    compito: "piano", sistema: ISTRUZIONI, apiKey: risolviChiave(apiKey),
+    compito: "piano", sistema: ISTRUZIONI, apiKey: risolviChiave(apiKey), scelte,
     utente: costruisciRichiesta(r, obiettivo, avvisiPrecedenti),
     maxTokens: maxTokenPiano(r.giorni, r.pastiPerGiorno.length),
   });
@@ -96,14 +97,14 @@ export function estraiPasto(testo: string): Pasto {
 
 /** Chiede un solo pasto alternativo, con calorie e macro simili. */
 export async function sostituisciPasto(
-  r: Richiesta, obiettivo: Macro, vecchio: Pasto, giorno: string, apiKey = "",
+  r: Richiesta, obiettivo: Macro, vecchio: Pasto, giorno: string, apiKey = "", scelte: Scelte = {},
 ): Promise<{ pasto: Pasto; uso: Consumo }> {
   const utente = costruisciRichiesta(r, obiettivo) +
     `\n\nSostituisci SOLO il pasto "${vecchio.nome}" (${vecchio.tipo}, ${giorno}): ${vecchio.kcal} kcal, ` +
     `P ${vecchio.proteine} g, C ${vecchio.carboidrati} g, G ${vecchio.grassi} g. ` +
     `Proponi un piatto diverso, con valori simili e gli stessi vincoli. ` +
     `Rispondi con UN SOLO oggetto JSON di pasto (non il piano intero), con "tipo": "${vecchio.tipo}".`;
-  const { testo, uso } = await chiedi({ compito: "piano", sistema: ISTRUZIONI, utente, maxTokens: MAX_TOKEN.pasto, apiKey: risolviChiave(apiKey) });
+  const { testo, uso } = await chiedi({ compito: "piano", sistema: ISTRUZIONI, utente, maxTokens: MAX_TOKEN.pasto, apiKey: risolviChiave(apiKey), scelte });
   try { return { pasto: estraiPasto(testo), uso }; }
   catch { throw new RispostaNonValida("Pasto dell'IA non valido", uso); }
 }
@@ -126,10 +127,10 @@ Converti i numeri scritti a parole ("due" -> 2). "unita" è una tra g, kg, ml, l
 
 export const MAX_TESTO_ESTRAZIONE = 500;
 
-export async function estraiAlimenti(testo: string, apiKey = ""): Promise<{ alimenti: Alimento[]; uso: Consumo }> {
+export async function estraiAlimenti(testo: string, apiKey = "", scelte: Scelte = {}): Promise<{ alimenti: Alimento[]; uso: Consumo }> {
   const { testo: risposta, uso } = await chiedi({
     compito: "estrazione", sistema: ISTRUZIONI_ESTRAZIONE, maxTokens: MAX_TOKEN.estrazione,
-    utente: testo.slice(0, MAX_TESTO_ESTRAZIONE), apiKey: risolviChiave(apiKey),
+    utente: testo.slice(0, MAX_TESTO_ESTRAZIONE), apiKey: risolviChiave(apiKey), scelte,
   });
   try { return { alimenti: alimentiSchema.parse(estraiOggetto(risposta)).alimenti, uso }; }
   catch { throw new RispostaNonValida("Elenco alimenti non valido", uso); }
@@ -157,10 +158,10 @@ export function riassuntoPiano(piano: Piano): string {
     `${p.tipo} ${p.nome} (${p.ingredienti.map((i) => `${i.nome} ${i.grammi}g`).join(", ")}; ${p.kcal} kcal)`).join(" | ")).join("\n");
 }
 
-export async function revisionePiano(r: Richiesta, piano: Piano, apiKey = ""): Promise<{ problemi: string[]; uso: Consumo }> {
+export async function revisionePiano(r: Richiesta, piano: Piano, apiKey = "", scelte: Scelte = {}): Promise<{ problemi: string[]; uso: Consumo }> {
   const regole = [`Alimentazione: ${r.alimentazione}. ${REGOLE_ALIMENTAZIONE[r.alimentazione]}`, ...r.patologie.map((p) => REGOLE_PATOLOGIE[p].regola)].join("\n");
   const { testo, uso } = await chiedi({
-    compito: "revisione", sistema: ISTRUZIONI_REVISIONE, maxTokens: MAX_TOKEN.revisione, apiKey: risolviChiave(apiKey),
+    compito: "revisione", sistema: ISTRUZIONI_REVISIONE, maxTokens: MAX_TOKEN.revisione, apiKey: risolviChiave(apiKey), scelte,
     utente: `Regole:\n${regole}\n\nPiano:\n${riassuntoPiano(piano)}`,
   });
   try { return { problemi: revisioneSchema.parse(estraiOggetto(testo)).problemi, uso }; }

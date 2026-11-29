@@ -3,12 +3,21 @@ import { NOME_APP } from "@/lib/config";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ALIMENTAZIONI, ATTIVITA, OBIETTIVI, PATOLOGIE, TIPI_PASTO } from "@/lib/schema";
 import type { Archivio } from "@/lib/archivio";
-import { sommaConsumo } from "@/lib/modelli";
+import { sommaConsumo, type Consumi, type Scelte } from "@/lib/modelli";
+import { riepilogoFabbisogno } from "@/lib/fabbisogno";
+import PannelloIA, { type Registro } from "./PannelloIA";
+import ListaSpesa from "./ListaSpesa";
+import RipartoPasti from "./RipartoPasti";
+import { inTesto, ripartoPredefinito } from "@/lib/riparto";
+import type { ProdottoSpesa } from "@/lib/prodotti";
 import {
-  costruisciCorpo, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
+  costruisciCorpo, giorniValidi, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
 } from "@/lib/famiglia";
 
 const CHIAVE = "mangiamo-chiave-ia";
+const MODELLI = "mangiamo-modelli";
+const CONSUMI = "mangiamo-consumi";
+const leggiJson = <T,>(k: string, vuoto: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? "") as T; } catch { return vuoto; } };
 /** Il browser può rifiutare la memoria (navigazione privata, dati bloccati). */
 const memoriaDisponibile = () => { try { localStorage.setItem("mangiamo-prova", "1"); localStorage.removeItem("mangiamo-prova"); return true; } catch { return false; } };
 const ATTIVO = "mangiamo-attivo";
@@ -32,6 +41,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const [chiave, setChiave] = useState("");
   const [salvata, setSalvata] = useState(""); // chiave già memorizzata su questo dispositivo
   const [esitoChiave, setEsitoChiave] = useState("");
+  const [scelte, setScelte] = useState<Scelte>({});
+  const [registro, setRegistro] = useState<Registro>({});
   const [memoriaOk, setMemoriaOk] = useState(true);
   const [membri, setMembri] = useState<Membro[]>(() => [nuovoMembro("Io")]);
   const [attivoId, setAttivoId] = useState("");
@@ -53,6 +64,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   useEffect(() => {
     setMemoriaOk(memoriaDisponibile());
     const k = leggi(CHIAVE); if (k) { setChiave(k); setSalvata(k); }
+    setScelte(leggiJson<Scelte>(MODELLI, {})); setRegistro(leggiJson<Registro>(CONSUMI, {}));
     let vivo = true;
     const carica = async () => {
       if (daSalvare.current) return; // non sovrascrivere modifiche non ancora salvate
@@ -105,6 +117,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const attivo = membri.find((m) => m.id === attivoId) ?? membri[0];
   const d = attivo.dati;
   const esito = attivo.esito;
+  const riep = riepilogoFabbisogno(d);
   const salvaChiave = () => {
     const v = chiave.trim(); if (!v) return;
     scrivi(CHIAVE, v);
@@ -119,12 +132,28 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     try {
       const res = await fetch("/api/estrai", { method: "POST", headers: intestazioni(), body: JSON.stringify({ testo: d.ingredienti }) });
       const dati = await res.json();
+      if (res.ok) registra(dati.consumi);
       if (res.ok && dati.ingredienti?.length) agg("ingredienti", dati.ingredienti.join(", "));
       else setErrore(dati.errore || "Non ho trovato alimenti nel testo.");
     } catch { setErrore("Connessione non riuscita."); }
     finally { setLavoro(null); inCorso.current = false; }
   }
-  const intestazioni = (): Record<string, string> => (chiave.trim() ? { "x-chiave-ia": chiave.trim() } : {});
+  const cambiaScelte = (x: Scelte) => { setScelte(x); scrivi(MODELLI, JSON.stringify(x)); };
+  /** Somma i consumi di una risposta al registro del dispositivo (per compito e modello). */
+  const registra = (c?: Consumi) => {
+    if (!c) return;
+    setRegistro((prec) => {
+      const nuovo = { ...prec };
+      for (const [compito, u] of Object.entries(c)) if (u) { const k = `${compito}|${u.modello}`; nuovo[k] = sommaConsumo(nuovo[k], u); }
+      scrivi(CONSUMI, JSON.stringify(nuovo));
+      return nuovo;
+    });
+  };
+  const azzeraConsumi = () => { setRegistro({}); scrivi(CONSUMI, null); };
+  const intestazioni = (): Record<string, string> => ({
+    ...(chiave.trim() ? { "x-chiave-ia": chiave.trim() } : {}),
+    ...(Object.keys(scelte).length ? { "x-modelli": JSON.stringify(scelte) } : {}),
+  });
 
   const modifica = (id: string, f: (m: Membro) => Membro) => setMembri((p) => p.map((m) => (m.id === id ? f(m) : m)));
   const agg = <K extends keyof Dati>(campo: K, v: Dati[K]) => modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, [campo]: v } }));
@@ -150,6 +179,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       const res = await fetch("/api/piano", { method: "POST", headers: intestazioni(), body: JSON.stringify(corpo) });
       const dati = await res.json();
       if (!res.ok) { setErrore(`${m.nome}: ${dati.errore || "Errore"}`); return false; }
+      registra(dati.consumi);
       modifica(m.id, (x) => ({ ...x, esito: { ...dati, richiesta: corpo } }));
       return true;
     } catch { setErrore("Connessione non riuscita."); return false; }
@@ -174,6 +204,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         method: "POST", headers: intestazioni(), body: JSON.stringify({ richiesta: esito.richiesta, piano: esito.piano, giorno, pasto }),
       });
       const dati = await res.json();
+      if (res.ok) registra(dati.consumi);
       if (res.ok) modifica(attivo.id, (m) => ({ ...m, esito: { ...(m.esito as Esito), piano: dati.piano, avvisi: dati.avvisi, spesa: dati.spesa, consumo: sommaConsumo((m.esito as Esito).consumo, dati.consumo) } }));
       else setErrore(dati.errore || "Errore");
     } catch { setErrore("Connessione non riuscita."); }
@@ -182,8 +213,10 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
   const conPiano = membri.filter((m) => m.esito);
   const spesaFamiglia = unisciSpesa(conPiano.map((m) => (m.esito as Esito).spesa));
-  const elencoSpesa = vista === "famiglia" ? spesaFamiglia : esito?.spesa ?? [];
-  const copia = () => navigator.clipboard?.writeText(elencoSpesa.filter((v) => !v.giaDisponibile).map((v) => `${v.nome}: ${v.grammi} g`).join("\n"));
+  const cambiaProdotti = (id: string, prodotti: ProdottoSpesa[]) =>
+    modifica(id, (m) => ({ ...m, dati: { ...m.dati, prodotti } }));
+  // Senza piano la lista funziona lo stesso, con i soli prodotti aggiunti a mano.
+  const vistaAttiva = vista === "piano" && !esito ? "spesa" : vista;
   const occupato = lavoro !== null;
 
   if (pronto && primoAvvio) {
@@ -230,6 +263,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           Puoi crearla su console.anthropic.com.</p>
       </fieldset>
 
+      <PannelloIA scelte={scelte} cambia={cambiaScelte} registro={registro} azzera={azzeraConsumi} />
+
       <fieldset><legend>Famiglia</legend>
         <div className="chips" role="tablist" aria-label="Persone">
           {membri.map((m) => (
@@ -259,6 +294,13 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             <label>Obiettivo <Scelta id="obi" valore={d.obiettivo} opzioni={OBIETTIVI} cambia={(v) => agg("obiettivo", v)} /></label>
           </div>
           <label>Calorie decise da te (vuoto = calcolo automatico) <input type="number" inputMode="numeric" value={d.kcal} onChange={(e) => agg("kcal", e.target.value)} /></label>
+          {riep ? (
+            <div className="scheda" aria-live="polite">
+              <b>Fabbisogno di {attivo.nome}: {riep.obiettivo.kcal.toLocaleString("it-IT")} kcal al giorno</b> {riep.automatico ? "(calcolate)" : "(scelte da te)"}
+              <div className="macro">Metabolismo basale {riep.basale.toLocaleString("it-IT")} kcal · Proteine {riep.obiettivo.proteineG} g · Carboidrati {riep.obiettivo.carboidratiG} g · Grassi {riep.obiettivo.grassiG} g</div>
+              {riep.limiteProteineG && <div className="macro">Limite di proteine per la tua condizione: {riep.limiteProteineG} g al giorno</div>}
+            </div>
+          ) : <p className="macro">Compila età, peso e altezza per vedere il fabbisogno.</p>}
         </fieldset>
         <fieldset><legend>Alimentazione</legend>
           <label>Tipo <Scelta id="ali" valore={d.alimentazione} opzioni={ALIMENTAZIONI} cambia={(v) => agg("alimentazione", v)} /></label>
@@ -267,9 +309,20 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <label>Esigenze particolari (sport, lavoro, turni…) <input maxLength={300} value={d.esigenze} onChange={(e) => agg("esigenze", e.target.value)} /></label>
         </fieldset>
         <fieldset><legend>Pasti</legend>
-          <Spunte voci={TIPI_PASTO} scelte={d.pasti} cambia={(v) => agg("pasti", v)} />
+          <p className="macro">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
+          <Spunte voci={TIPI_PASTO} scelte={d.pasti} cambia={(v) => {
+            // Se l'utente aveva scelto la distribuzione, cambiando i pasti si riparte dai valori di partenza per i nuovi.
+            const ordinati = TIPI_PASTO.filter((t) => v.includes(t));
+            modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, pasti: v, riparto: Object.keys(m.dati.riparto).length ? inTesto(ripartoPredefinito(ordinati)) : {} } }));
+          }} />
+          <RipartoPasti tipi={TIPI_PASTO.filter((t) => d.pasti.includes(t))} riparto={d.riparto ?? {}}
+            cambia={(r) => agg("riparto", r)} kcalGiorno={riep?.obiettivo.kcal} />
           <div className="riga">
-            <label>Giorni <input type="number" min={1} max={7} value={d.giorni} onChange={(e) => agg("giorni", e.target.value)} /></label>
+            <label>Giorni del piano
+              <select id="giorni" value={String(giorniValidi(d.giorni))} onChange={(e) => agg("giorni", e.target.value)}>
+                {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n === 7 ? "7 (settimana intera)" : n}</option>)}
+              </select>
+            </label>
             <label>Minuti per pasto <input type="number" inputMode="numeric" value={d.minuti} onChange={(e) => agg("minuti", e.target.value)} /></label>
             <label>Budget settimanale (€) <input type="number" inputMode="numeric" value={d.budget} onChange={(e) => agg("budget", e.target.value)} /></label>
           </div>
@@ -296,15 +349,15 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
       {errore && <p className="avviso grave" role="alert">{errore}</p>}
 
-      {(esito || conPiano.length > 1) && (
+      {(
         <section>
           <div className="schede" role="tablist">
-            <button className={vista === "piano" ? "on" : ""} disabled={!esito} onClick={() => setVista("piano")}>Piano</button>
-            <button className={vista === "spesa" ? "on" : ""} disabled={!esito} onClick={() => setVista("spesa")}>Spesa</button>
-            {conPiano.length > 1 && <button className={vista === "famiglia" ? "on" : ""} onClick={() => setVista("famiglia")}>Spesa famiglia</button>}
+            <button className={vistaAttiva === "piano" ? "on" : ""} disabled={!esito} onClick={() => setVista("piano")}>Piano</button>
+            <button className={vistaAttiva === "spesa" ? "on" : ""} onClick={() => setVista("spesa")}>Lista della spesa</button>
+            {membri.length > 1 && <button className={vistaAttiva === "famiglia" ? "on" : ""} onClick={() => setVista("famiglia")}>Spesa famiglia</button>}
           </div>
 
-          {vista !== "famiglia" && esito && (<>
+          {vistaAttiva !== "famiglia" && esito && (<>
             <div className="scheda">
               <b>{attivo.nome}: {esito.obiettivo.kcal} kcal al giorno</b> {esito.calorieAutomatiche ? "(calcolate)" : "(scelte da te)"}
               <div className="macro">Proteine {esito.obiettivo.proteineG} g · Carboidrati {esito.obiettivo.carboidratiG} g · Grassi {esito.obiettivo.grassiG} g</div>
@@ -313,7 +366,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             {esito.avvisi.map((a, i) => <div key={i} className={`avviso ${a.gravita}`}>{a.testo}</div>)}
           </>)}
 
-          {vista === "piano" && esito?.piano.giorni.map((g, gi) => (
+          {vistaAttiva === "piano" && esito?.piano.giorni.map((g, gi) => (
             <div className="scheda" key={gi}>
               <h3>{g.nome}</h3>
               {g.pasti.map((p, pi) => (
@@ -330,7 +383,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             </div>
           ))}
 
-          {vista === "famiglia" && (
+          {vistaAttiva === "famiglia" && conPiano.length > 0 && (
             <div className="scheda">
               {conPiano.map((m) => (
                 <div className="macro" key={m.id}><b>{m.nome}</b>: {(m.esito as Esito).obiettivo.kcal} kcal al giorno, {(m.esito as Esito).avvisi.filter((a) => a.gravita !== "info").length} avvisi</div>
@@ -338,23 +391,14 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             </div>
           )}
 
-          {vista !== "piano" && (
-            <div className="scheda spesa">
-              {vista === "famiglia" && <p className="macro">Somma dei piani di {conPiano.map((m) => m.nome).join(", ")}.</p>}
-              <ul>{elencoSpesa.map((v) => (
-                <li key={v.nome} className={presi.includes(v.nome) ? "fatto" : ""}>
-                  <label className="spunta" style={{ border: 0, background: "none" }}>
-                    <input type="checkbox" checked={presi.includes(v.nome)}
-                      onChange={() => setPresi(presi.includes(v.nome) ? presi.filter((x) => x !== v.nome) : [...presi, v.nome])} />
-                    {v.nome}: {v.grammi} g {v.giaDisponibile && <em>(già in casa)</em>}
-                  </label>
-                </li>
-              ))}</ul>
-              <div className="riga" style={{ marginTop: 10 }}>
-                <button type="button" className="sec" onClick={copia}>Copia</button>
-                <button type="button" className="sec" onClick={() => window.print()}>Stampa</button>
-              </div>
-            </div>
+          {vistaAttiva !== "piano" && (
+            <ListaSpesa
+              famiglia={vistaAttiva === "famiglia"}
+              voci={vistaAttiva === "famiglia" ? spesaFamiglia : esito?.spesa ?? []}
+              titoloVoci={vistaAttiva === "famiglia" ? `Dai piani di ${conPiano.map((m) => m.nome).join(", ")}` : `Dal piano di ${attivo.nome}`}
+              persone={membri.map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
+              attivoId={attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi}
+            />
           )}
           <p><i>Indicazioni generali, non sostituiscono il parere di medico o dietista.</i></p>
         </section>

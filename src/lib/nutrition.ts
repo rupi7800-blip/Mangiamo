@@ -41,3 +41,17 @@ export function calcolaMacro(kcal: number, ripartizione: [number, number, number
     grassiG: Math.round((kcal * g) / 9),
   };
 }
+
+/** Quota indicativa delle calorie giornaliere per tipo di pasto (poi normalizzata su quelli scelti). */
+export const QUOTA_PASTO: Record<string, number> = { colazione: 0.22, spuntino: 0.08, pranzo: 0.3, merenda: 0.08, cena: 0.32 };
+
+/**
+ * Calorie per ogni pasto scelto, che sommano al totale giornaliero. Con `riparto` (percentuali scelte dall'utente,
+ * una per ogni pasto) si usa quella distribuzione, altrimenti le quote di partenza.
+ */
+export function kcalPerPasto(kcalGiorno: number, tipi: string[], riparto?: Record<string, number>): Record<string, number> {
+  const personale = !!riparto && tipi.length > 0 && tipi.every((t) => (riparto[t] ?? 0) > 0);
+  const quote = tipi.map((t) => (personale ? (riparto as Record<string, number>)[t] : QUOTA_PASTO[t] ?? 0.2));
+  const tot = quote.reduce((a, b) => a + b, 0) || 1;
+  return Object.fromEntries(tipi.map((t, i) => [t, Math.round((kcalGiorno * quote[i]) / tot)]));
+}

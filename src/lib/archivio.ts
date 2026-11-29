@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DATI_INIZIALI, leggiFamiglia, type Membro } from "./famiglia";
+import { pulisciProdotti } from "./prodotti";
 
 /** Dove si conservano le persone: sul dispositivo oppure online, condivise con la famiglia. */
 export interface Archivio {
@@ -36,7 +37,7 @@ export function archivioOnline(db: SupabaseClient, famigliaId: string): Archivio
       if (error) throw error;
       ultimo.clear();
       return (data as Riga[]).map((r) => {
-        const m: Membro = { id: r.id, nome: r.nome, dati: { ...DATI_INIZIALI, ...(r.dati as object) }, esito: (r.esito as Membro["esito"]) ?? null };
+        const m: Membro = { id: r.id, nome: r.nome, dati: { ...DATI_INIZIALI, ...(r.dati as object), prodotti: pulisciProdotti((r.dati as { prodotti?: unknown } | null)?.prodotti) }, esito: (r.esito as Membro["esito"]) ?? null };
         ultimo.set(m.id, impronta(m));
         return m;
       });

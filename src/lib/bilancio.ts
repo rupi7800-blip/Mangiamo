@@ -1,6 +1,6 @@
 import type { Piano, Richiesta } from "./schema";
 import type { Macro } from "./nutrition";
-import { metabolismoBasale } from "./nutrition";
+import { kcalPerPasto, metabolismoBasale } from "./nutrition";
 
 export type Avviso = { gravita: "info" | "attenzione" | "grave"; testo: string };
 
@@ -13,6 +13,28 @@ export function analizzaPiano(
 ): Avviso[] {
   const avvisi: Avviso[] = [];
   const g = piano.giorni;
+  if (g.length !== r.giorni)
+    avvisi.push({ gravita: "grave", testo: `Il piano ha ${g.length} giorni invece di ${r.giorni}: deve avere esattamente i giorni richiesti, da Lunedì in poi.` });
+  // Ogni giorno deve avere esattamente i pasti richiesti (colazione, spuntino, pranzo, ...).
+  const richiesti = new Set<string>(r.pastiPerGiorno);
+  for (const giorno of g) {
+    const presenti = new Set(giorno.pasti.map((p) => p.tipo));
+    const mancano = [...richiesti].filter((t) => !presenti.has(t));
+    const inPiu = [...presenti].filter((t) => !richiesti.has(t));
+    if (mancano.length) avvisi.push({ gravita: "attenzione", testo: `${giorno.nome}: mancano ${mancano.join(", ")}.` });
+    if (inPiu.length) avvisi.push({ gravita: "attenzione", testo: `${giorno.nome}: pasti non richiesti (${inPiu.join(", ")}).` });
+  }
+  // Se l'utente ha scelto come distribuire le calorie, ogni pasto deve avvicinarsi alla sua quota.
+  if (r.ripartoPasti) {
+    const previste = kcalPerPasto(obiettivo.kcal, r.pastiPerGiorno, r.ripartoPasti);
+    for (const tipo of r.pastiPerGiorno) {
+      const valori = g.flatMap((d) => d.pasti.filter((p) => p.tipo === tipo).map((p) => p.kcal));
+      if (!valori.length) continue;
+      const m = valori.reduce((a, b) => a + b, 0) / valori.length;
+      if (Math.abs(m - previste[tipo]) / previste[tipo] > 0.25)
+        avvisi.push({ gravita: "attenzione", testo: `Pasto "${tipo}": in media ${Math.round(m)} kcal, previste circa ${previste[tipo]} (distribuzione scelta da te).` });
+    }
+  }
   const tot = (f: (p: Piano["giorni"][0]["pasti"][0]) => number) =>
     media(g.map((d) => d.pasti.reduce((s, p) => s + f(p), 0)));
 

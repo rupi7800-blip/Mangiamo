@@ -5,6 +5,7 @@ import { analizzaPiano } from "@/lib/bilancio";
 import { obiettivoDa } from "@/lib/calcolo";
 import { ChiaveMancante, ChiaveNonValida, ErroreRisposta, RispostaTroncata, sostituisciPasto } from "@/lib/ia";
 import Anthropic from "@anthropic-ai/sdk";
+import { modello, scelteDaIntestazione } from "@/lib/modelli";
 import { listaSpesa, sostituisciPastoNelPiano } from "@/lib/spesa";
 
 const corpoSchema = z.object({
@@ -20,13 +21,14 @@ export async function POST(req: Request) {
   if (!vecchio) return NextResponse.json({ errore: "Pasto inesistente" }, { status: 400 });
   const { obiettivo, limite } = obiettivoDa(r);
   const chiave = req.headers.get("x-chiave-ia");
+  const scelte = scelteDaIntestazione(req.headers.get("x-modelli"));
 
   try {
-    const { pasto: nuovo, uso } = await sostituisciPasto(r, obiettivo, vecchio, piano.giorni[giorno].nome, chiave ?? "");
+    const { pasto: nuovo, uso } = await sostituisciPasto(r, obiettivo, vecchio, piano.giorni[giorno].nome, chiave ?? "", scelte);
     const aggiornato = sostituisciPastoNelPiano(piano, giorno, pasto, nuovo);
     return NextResponse.json({
       piano: aggiornato, avvisi: analizzaPiano(aggiornato, r, obiettivo, limite),
-      spesa: listaSpesa(aggiornato, r.ingredienti), consumo: uso,
+      spesa: listaSpesa(aggiornato, r.ingredienti), consumo: uso, consumi: { piano: { ...uso, modello: modello("piano", process.env, scelte) } },
     });
   } catch (e) {
     if (e instanceof ChiaveMancante)
