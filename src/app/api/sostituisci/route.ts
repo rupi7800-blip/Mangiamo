@@ -8,6 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { modello, scelteDaIntestazione } from "@/lib/modelli";
 import { listaSpesa, sostituisciPastoNelPiano } from "@/lib/spesa";
 import { frequenzeRispettate, giorniAttesi, pastoHa } from "@/lib/frequenze";
+import { valutaPasto } from "@/lib/qualita";
 import { sommaConsumo, type Consumo } from "@/lib/modelli";
 
 const corpoSchema = z.object({
@@ -36,13 +37,17 @@ export async function POST(req: Request) {
       : "";
     let uso: Consumo = { input: 0, output: 0 }, nuovo: Awaited<ReturnType<typeof sostituisciPasto>>["pasto"] | null = null;
     let aggiornato = piano;
+    let evita = "";
     for (let t = 0; t < 3 && !nuovo; t++) {
-      const x = await sostituisciPasto(r, obiettivo, vecchio, piano.giorni[giorno].nome, chiave ?? "", scelte, vincoli);
+      const x = await sostituisciPasto(r, obiettivo, vecchio, piano.giorni[giorno].nome, chiave ?? "", scelte, `${vincoli} ${evita}`.trim());
       uso = sommaConsumo(uso, x.uso);
       const prova = sostituisciPastoNelPiano(piano, giorno, pasto, x.pasto);
       // Si accetta se l'obbligo regge; o se il piano non lo rispettava già prima (per esempio per una modifica dell'utente).
       const regge = !obbligo || frequenzeRispettate(prova, r.frequenze, r.giorni) || !frequenzeRispettate(piano, r.frequenze, r.giorni);
-      if (regge) { nuovo = x.pasto; aggiornato = prova; }
+      // Il piatto deve anche essere sensato (una sola fonte proteica, nome veritiero...): altrimenti si chiede di nuovo, e all'ultimo tentativo si accetta con l'avviso.
+      const difetti = valutaPasto(x.pasto, piano.giorni[giorno].nome).filter((a) => a.gravita !== "info").map((a) => a.testo);
+      if (regge && (difetti.length === 0 || t === 2)) { nuovo = x.pasto; aggiornato = prova; }
+      else if (difetti.length) evita = `Il piatto proposto aveva questi problemi, evitali: ${difetti.join("; ")}.`;
     }
     if (!nuovo)
       return NextResponse.json({ errore: "Non trovo un pasto alternativo che rispetti le frequenze obbligatorie: riprova o modificalo tu.", consumo: uso }, { status: 409 });

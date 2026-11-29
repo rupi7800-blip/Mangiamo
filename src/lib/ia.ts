@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { giorniAttesi, giorniDistribuiti } from "./frequenze";
+import { giorniAttesi, giorniDistribuiti, type VincoliGiorno } from "./frequenze";
+import { CATEGORIE } from "./qualita";
 export { giorniAttesi };
 import { GIORNI_SETTIMANA, pastoSchema, pianoSchema, type Piano, type Richiesta } from "./schema";
 import { MAX_TOKEN, maxTokenPiano, modello, type Compito, type Consumo, type Scelte } from "./modelli";
@@ -25,11 +26,22 @@ export function risolviChiave(daUtente: string | null | undefined, daServer = pr
   return k;
 }
 
-const ISTRUZIONI = `Sei un assistente per la pianificazione dei pasti, cucina italiana, rispondi in italiano.
+const REGOLE_QUALITA = `Regole di qualità, da rispettare sempre:
+- Piatti reali e sensati della cucina italiana e mediterranea, con abbinamenti che si trovano davvero in tavola. Il nome del piatto dice ciò che contiene e ogni ingrediente nominato è nella lista.
+- Pranzo e cena completi ed equilibrati: UNA sola fonte proteica principale (carne, pesce, uova oppure legumi), un carboidrato (pasta, riso, cereali, patate, pane), verdure e un grasso buono (olio extravergine, frutta secca). Mai due fonti proteiche animali nello stesso piatto (per esempio manzo e pollo, o carne e pesce), né carne con legumi.
+- Colazione, spuntino e merenda leggeri: frutta, yogurt, latte o alternative vegetali, cereali integrali, frutta secca, pane.
+- Porzioni realistiche in grammi (per esempio 150 g di pesce o carne, 70-90 g di pasta o riso a crudo, 200 g di verdure). Da 3 a 7 ingredienti per piatto, condimenti compresi.
+- Varietà: non ripetere lo stesso piatto più di 2 volte nella settimana e alterna le fonti proteiche.
+- Rispetta alimentazione, condizioni di salute, ingredienti disponibili e frequenze indicate. Non aggiungere o togliere ingredienti a un piatto per rispettare una regola: scegli un piatto adatto.`;
+
+const FORMATO_PASTO = `{"tipo":"pranzo","nome":"Branzino al forno con patate e fagiolini","ingredienti":[{"nome":"branzino","grammi":150,"categoria":"pesce"}],"kcal":0,"proteine":0,"carboidrati":0,"grassi":0,"minuti":0,"costoEuro":0}`;
+const NOTE_FORMATO = `Non scrivere ricette né procedimenti: solo piatto, ingredienti con quantità e valori nutrizionali. "categoria" è una sola tra: ${CATEGORIE.join(", ")}. Proteine, carboidrati e grassi sono in grammi per pasto; i numeri devono tornare: kcal = 4*proteine + 4*carboidrati + 9*grassi.`;
+
+const ISTRUZIONI = `Sei un assistente per la pianificazione dei pasti con solide competenze di nutrizione, cucina italiana, rispondi in italiano.
 Non sostituisci medico o dietista. Rispondi SOLO con JSON valido e compatto (una sola riga, senza indentazione né spazi inutili), senza testo attorno, in questa forma:
-{"giorni":[{"nome":"Lunedì","pasti":[{"tipo":"pranzo","nome":"...","ingredienti":[{"nome":"branzino","grammi":100,"categoria":"pesce"}],
-"kcal":0,"proteine":0,"carboidrati":0,"grassi":0,"minuti":0,"costoEuro":0,"procedimento":"..."}]}]}
-"categoria" è il gruppo alimentare generico in minuscolo (pesce, carne, legumi, uova, latticini, cereali, verdura, frutta, frutta secca, olio...). Proteine, carboidrati e grassi sono in grammi per pasto. I numeri devono tornare: kcal = 4*proteine + 4*carboidrati + 9*grassi.`;
+{"giorni":[{"nome":"Lunedì","pasti":[${FORMATO_PASTO}]}]}
+${NOTE_FORMATO}
+${REGOLE_QUALITA}`;
 
 export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPrecedenti: Avviso[] = []): string {
   const righe = [
@@ -49,7 +61,7 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
       return n === 0
         ? `OBBLIGATORIO: "${f.alimento}" NON deve comparire mai nel piano (condizione non negoziabile).`
         : `OBBLIGATORIO: "${f.alimento}" deve comparire in esattamente ${n} ${n === 1 ? "giorno" : "giorni"} su ${r.giorni} del piano, né di più né di meno: ` +
-          `${giorniDistribuiti(n, r.giorni).map((i) => GIORNI_SETTIMANA[i]).join(", ")} (in almeno un pasto del giorno) e in nessun altro giorno (condizione non negoziabile).`;
+          `${giorniDistribuiti(n, r.giorni).map((i) => GIORNI_SETTIMANA[i]).join(", ")} (come ingrediente principale di un piatto adatto, mai come aggiunta a un piatto già scelto) e in nessun altro giorno (condizione non negoziabile).`;
     }),
     avvisiPrecedenti.length
       ? `Il piano precedente aveva questi problemi, correggili:\n- ${avvisiPrecedenti.map((a) => a.testo).join("\n- ")}`
@@ -176,4 +188,27 @@ export async function revisionePiano(r: Richiesta, piano: Piano, apiKey = "", sc
   });
   try { return { problemi: revisioneSchema.parse(estraiOggetto(testo)).problemi, uso }; }
   catch { throw new RispostaNonValida("Revisione non valida", uso); }
+}
+
+// ---------- Rifare un solo giorno (per rispettare gli obblighi con piatti veri) ----------
+
+export const giornoSchema = z.object({ nome: z.string().max(40), pasti: z.array(pastoSchema).min(1).max(10) });
+type GiornoPiano = Piano["giorni"][0];
+
+/** Chiede all'IA di rifare un solo giorno, con ciò che deve e non deve contenere, senza ripetere i piatti degli altri giorni. */
+export async function rigeneraGiorno(
+  r: Richiesta, obiettivo: Macro, giorno: string, vincoli: VincoliGiorno, altriPiatti: string[], problemi: string[], apiKey = "", scelte: Scelte = {},
+): Promise<{ giorno: GiornoPiano; uso: Consumo }> {
+  const utente = costruisciRichiesta(r, obiettivo) +
+    `\n\nCOMPITO ATTUALE: rifai SOLO il giorno ${giorno}, con questi pasti in quest'ordine: ${r.pastiPerGiorno.join(", ")}; circa ${obiettivo.kcal} kcal in totale. ` +
+    (vincoli.includi.length ? `In questo giorno DEVONO comparire, come ingrediente principale di un piatto adatto: ${vincoli.includi.join(", ")}. ` : "") +
+    (vincoli.escludi.length ? `In questo giorno NON devono comparire in nessun pasto: ${vincoli.escludi.join(", ")}. ` : "") +
+    (altriPiatti.length ? `Piatti già presenti negli altri giorni, non ripeterli: ${[...new Set(altriPiatti)].join("; ")}. ` : "") +
+    (problemi.length ? `Il tentativo precedente aveva questi problemi, evitali: ${problemi.join("; ")}. ` : "") +
+    `Ogni piatto deve essere reale, sensato ed equilibrato. Rispondi con UN SOLO oggetto JSON: {"nome":"${giorno}","pasti":[${FORMATO_PASTO}]}.`;
+  const { testo, uso } = await chiedi({ compito: "piano", sistema: ISTRUZIONI, utente, maxTokens: MAX_TOKEN.giorno, apiKey: risolviChiave(apiKey), scelte });
+  try {
+    const g = giornoSchema.parse(estraiOggetto(testo));
+    return { giorno: { ...g, nome: giorno }, uso };
+  } catch { throw new RispostaNonValida("Giorno dell'IA non valido", uso); }
 }

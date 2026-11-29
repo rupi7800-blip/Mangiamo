@@ -1,6 +1,7 @@
 import type { Piano, Richiesta } from "./schema";
 import type { Macro } from "./nutrition";
 import { kcalPerPasto, metabolismoBasale } from "./nutrition";
+import { valutaQualita } from "./qualita";
 
 export type Avviso = { gravita: "info" | "attenzione" | "grave"; testo: string };
 
@@ -57,6 +58,9 @@ export function analizzaPiano(
     avvisi.push({ gravita: "grave", testo: `Proteine medie ${Math.round(pro)} g sopra il limite di ${limiteProteineG} g per la tua condizione.` });
   if (pro < 0.8 * r.profilo.pesoKg && !limiteProteineG)
     avvisi.push({ gravita: "attenzione", testo: "Proteine sotto 0,8 g per kg di peso." });
+
+  // Qualità dei piatti: fonti proteiche sensate, nomi veritieri, dieta rispettata, calorie di ogni giorno.
+  avvisi.push(...valutaQualita(piano, { alimentazione: r.alimentazione, kcalGiorno: obiettivo.kcal }));
 
   // Frequenze richieste per alimento
   for (const f of r.frequenze) {

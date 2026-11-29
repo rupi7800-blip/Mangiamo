@@ -419,7 +419,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
                   <b>{p.tipo}: {p.nome}</b>{p.manuale && <span className="tuo" title="Scritto o modificato da te">tuo</span>}
                   <div className="macro">{p.kcal} kcal · P {p.proteine} · C {p.carboidrati} · G {p.grassi} · {p.minuti} min · {p.costoEuro} €</div>
                   <div>{p.ingredienti.map((x) => `${x.nome} ${x.grammi} g`).join(", ")}</div>
-                  <small>{p.procedimento}</small>
+                  {p.procedimento && <small>{p.procedimento}</small>}
                   <div className="riga">
                     <button type="button" className="sec pic" disabled={occupato} onClick={() => cambiaPasto(gi, pi)}>
                       {lavoro === "pasto" ? "Cerco…" : "Cambia pasto"}

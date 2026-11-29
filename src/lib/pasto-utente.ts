@@ -72,7 +72,7 @@ export function validaPasto(c: CampiPasto): { pasto?: Pasto; errori: Errori } {
   const costo = campo("costoEuro", LIMITI.costo, "il costo");
 
   const procedimento = c.procedimento.trim();
-  if (procedimento.length > LIMITI.procedimento) errori.procedimento = `Il procedimento può avere al massimo ${LIMITI.procedimento} caratteri.`;
+  if (procedimento.length > LIMITI.procedimento) errori.procedimento = `Le note possono avere al massimo ${LIMITI.procedimento} caratteri.`;
 
   if (Object.keys(errori).length || proteine === undefined || carboidrati === undefined || grassi === undefined || minuti === undefined || costo === undefined) return { errori };
   const r1 = (n: number) => Math.round(n * 10) / 10;

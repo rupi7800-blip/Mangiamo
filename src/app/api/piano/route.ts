@@ -3,10 +3,11 @@ import Anthropic from "@anthropic-ai/sdk";
 import { richiestaSchema } from "@/lib/schema";
 import { analizzaPiano, type Avviso } from "@/lib/bilancio";
 import { obiettivoDa } from "@/lib/calcolo";
-import { ChiaveMancante, ChiaveNonValida, ErroreRisposta, RispostaTroncata, generaPiano, revisionePiano } from "@/lib/ia";
+import { ChiaveMancante, ChiaveNonValida, ErroreRisposta, RispostaTroncata, generaPiano, revisionePiano, rigeneraGiorno } from "@/lib/ia";
 import { casoComplesso, modello, scelteDaIntestazione, sommaConsumo, type Consumi, type Consumo } from "@/lib/modelli";
 import { listaSpesa } from "@/lib/spesa";
-import { rispettaFrequenze } from "@/lib/frequenze";
+import { descriviObblighi, rispettaFrequenze } from "@/lib/frequenze";
+import { verificaGiorno } from "@/lib/giorno";
 
 const MAX_TENTATIVI = 3;
 export const NOTA = "Indicazioni generali, non sostituiscono il parere di medico o dietista.";
@@ -48,17 +49,44 @@ export async function POST(req: Request) {
     if (correzioneFallita)
       avvisi = [...avvisi, { gravita: "info", testo: "Non è stato possibile correggere il piano: sono rimasti gli avvisi qui sopra." }];
 
-    // Frequenze obbligatorie: il piano che consegniamo le rispetta sempre. Se l'IA non l'ha fatto, i pasti si riorganizzano.
+    // Frequenze obbligatorie: il piano che consegniamo le rispetta sempre, senza alterare i piatti.
+    // 1) si riorganizzano i piatti già presenti; 2) i giorni che restano sbagliati li rifà l'IA con piatti veri; 3) se non basta, errore.
     if (r.frequenzeTassative && r.frequenze.length) {
-      const g = rispettaFrequenze(piano, r.frequenze, r.giorni);
-      if (!g.rispettato)
+      let g = rispettaFrequenze(piano, r.frequenze, r.giorni);
+      const partenza = piano;
+      if (!g.rispettato && g.contraddittorio)
         return NextResponse.json({
-          errore: "Non riesco a rispettare insieme le frequenze obbligatorie: controlla che non siano in contraddizione (per esempio lo stesso alimento sia in 3 giorni sia mai).",
+          errore: "Le frequenze obbligatorie sono in contraddizione (per esempio lo stesso alimento in 3 giorni e mai): correggile e riprova.",
           consumo,
         }, { status: 422 });
-      if (g.modificato) {
+      if (!g.rispettato) {
         piano = g.piano;
-        avvisi = [...analizzaPiano(piano, r, obiettivo, limite), ...g.note.map((testo): Avviso => ({ gravita: "info", testo }))];
+        for (const d of g.giorniDaRifare) {
+          const altri = piano.giorni.flatMap((x, i) => (i === d ? [] : x.pasti.map((p) => p.nome)));
+          let problemi: string[] = [];
+          for (let t = 0; t < 2; t++) {
+            try {
+              const x = await rigeneraGiorno(r, obiettivo, piano.giorni[d].nome, g.vincoli[d], altri, problemi, chiave, scelte);
+              consumo = sommaConsumo(consumo, x.uso); consumoPiano = sommaConsumo(consumoPiano, x.uso);
+              problemi = verificaGiorno(x.giorno, g.vincoli[d], r.pastiPerGiorno, obiettivo.kcal);
+              if (!problemi.length) { piano = { giorni: piano.giorni.map((y, i) => (i === d ? x.giorno : y)) }; break; }
+            } catch (e) {
+              if (e instanceof ChiaveMancante || e instanceof ChiaveNonValida || e instanceof Anthropic.AuthenticationError) throw e;
+              if (e instanceof ErroreRisposta) { consumo = sommaConsumo(consumo, e.uso); consumoPiano = sommaConsumo(consumoPiano, e.uso); }
+              problemi = ["la risposta non era utilizzabile"];
+            }
+          }
+        }
+        g = rispettaFrequenze(piano, r.frequenze, r.giorni);
+      }
+      if (!g.rispettato)
+        return NextResponse.json({
+          errore: "Non sono riuscito a costruire un piano che rispetti tutte le frequenze obbligatorie con piatti sensati. Riprova, oppure riduci gli obblighi o controlla che non siano in contraddizione (per esempio lo stesso alimento in 3 giorni e mai).",
+          consumo,
+        }, { status: 422 });
+      if (g.modificato || piano !== partenza) {
+        piano = g.piano;
+        avvisi = [...analizzaPiano(piano, r, obiettivo, limite), ...descriviObblighi(piano, r.frequenze, r.giorni).map((testo): Avviso => ({ gravita: "info", testo }))];
       }
     }
 
