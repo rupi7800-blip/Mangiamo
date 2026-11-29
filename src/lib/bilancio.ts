@@ -62,9 +62,12 @@ export function analizzaPiano(
   for (const f of r.frequenze) {
     const chiave = f.alimento.toLowerCase();
     const volte = g.filter((d) => d.pasti.some((p) => p.ingredienti.some((i) => `${i.nome} ${i.categoria ?? ""}`.toLowerCase().includes(chiave)))).length;
-    const atteso = Math.round((f.volteSettimana * r.giorni) / 7);
+    const atteso = Math.min(r.giorni, Math.round((f.volteSettimana * r.giorni) / 7));
     if (volte !== atteso)
-      avvisi.push({ gravita: "info", testo: `"${f.alimento}" compare in ${volte} giorni, richiesti circa ${atteso}.` });
+      avvisi.push(r.frequenzeTassative
+        // Obbligo: è un problema grave e fa correggere il piano. Altrimenti è solo un'informazione.
+        ? { gravita: "grave", testo: `Obbligatorio non rispettato: "${f.alimento}" compare in ${volte} ${volte === 1 ? "giorno" : "giorni"}, richiesti esattamente ${atteso}.` }
+        : { gravita: "info", testo: `"${f.alimento}" compare in ${volte} giorni, richiesti circa ${atteso}.` });
   }
 
   const tempoMax = Math.max(0, ...g.flatMap((d) => d.pasti.map((p) => p.minuti)));

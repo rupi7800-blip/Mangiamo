@@ -100,6 +100,29 @@ describe("API piano", () => {
     expect(crea).not.toHaveBeenCalled();
   });
 
+  it("frequenze tassative: se l'IA non le rispetta, il piano viene fatto correggere e la richiesta lo dice", async () => {
+    const conPesce = (n: number) => ({ giorni: piano.giorni.map((g, i) => ({ ...g, pasti: g.pasti.map((p) => (p.tipo === "cena" && i < n ? { ...p, ingredienti: [{ nome: "branzino", grammi: 200, categoria: "pesce" }] } : p)) })) });
+    let n = 0;
+    crea.mockImplementation(async () => ok(JSON.stringify(conPesce(++n === 1 ? 6 : 3))));
+    const dati = await (await chiama({ ...base, patologie: [], frequenze: [{ alimento: "pesce", volteSettimana: 3 }], frequenzeTassative: true })).json();
+    expect(crea.mock.calls[0][0].messages[0].content).toContain('OBBLIGATORIO: "pesce" deve comparire in esattamente 3 giorni su 7');
+    expect(crea.mock.calls[1][0].messages[0].content).toContain('Obbligatorio non rispettato: "pesce" compare in 6 giorni, richiesti esattamente 3.');
+    expect(dati.avvisi.some((a: { testo: string }) => a.testo.startsWith("Obbligatorio non rispettato"))).toBe(false);
+  });
+
+  it("frequenze tassative non rispettate dopo tutti i tentativi: restano segnalate come gravi", async () => {
+    crea.mockImplementation(async () => ok(JSON.stringify(piano))); // il pesce non compare mai
+    const dati = await (await chiama({ ...base, patologie: [], frequenze: [{ alimento: "pesce", volteSettimana: 3 }], frequenzeTassative: true })).json();
+    expect(crea.mock.calls.length).toBe(3);     // al massimo 3 tentativi
+    expect(dati.avvisi.find((a: { testo: string }) => a.testo.startsWith("Obbligatorio non rispettato"))).toMatchObject({ gravita: "grave" });
+  });
+
+  it("senza l'obbligo, la frequenza non fa ripetere la richiesta all'IA", async () => {
+    crea.mockImplementation(async () => ok(JSON.stringify(piano)));
+    await chiama({ ...base, kcalManuali: 2760, patologie: [], frequenze: [{ alimento: "pesce", volteSettimana: 3 }] });
+    for (const c of crea.mock.calls) expect(c[0].messages[0].content).not.toContain("OBBLIGATORIO");
+  });
+
   it("la prima risposta troncata dà un errore chiaro", async () => {
     crea.mockResolvedValue({ ...ok("{"), stop_reason: "max_tokens" });
     const res = await chiama({ ...base, patologie: [] });

@@ -37,6 +37,8 @@ export const richiestaSchema = z.object({
     alimento: z.string().trim().min(1).max(60),
     volteSettimana: z.number().int().min(0).max(21),
   })).max(30).default([]),
+  // Se vero, le frequenze sono un obbligo e non solo un desiderio.
+  frequenzeTassative: z.boolean().optional(),
 }).superRefine((r, ctx) => {
   // La distribuzione delle calorie, se c'è, riguarda esattamente i pasti scelti.
   if (!r.ripartoPasti) return;

@@ -368,6 +368,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             {lavoro === "estrai" ? "Leggo…" : "Interpreta con l'IA"}
           </button></div>
           <label>Quante volte a settimana, formato alimento:volte (es. pesce:3, legumi:4) <input value={d.frequenze} onChange={(e) => agg("frequenze", e.target.value)} /></label>
+          <label className="spunta"><input type="checkbox" checked={!!d.frequenzeTassative} onChange={(e) => agg("frequenzeTassative", e.target.checked)} />Tassativo: le frequenze indicate devono essere rispettate</label>
+          {d.frequenzeTassative && !d.frequenze.trim() && <p className="macro">Scrivi almeno un alimento con le volte (es. pesce:3) perché l'obbligo abbia effetto.</p>}
         </fieldset>
         <button className="invio" disabled={occupato || d.pasti.length === 0}>
           {lavoro === attivo.id ? "Preparo il piano…" : `Crea il piano per ${attivo.nome}`}

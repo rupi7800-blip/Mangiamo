@@ -173,6 +173,7 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
       <p class="mu">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
       <label for="ing">Ingredienti disponibili (separati da virgola)<input id="ing" autocomplete="off"></label>
       <label for="fre">Quante volte a settimana, formato alimento:volte (es. pesce:3, legumi:4)<input id="fre" autocomplete="off"></label>
+      <label class="sp" for="fre-t"><input type="checkbox" id="fre-t">Tassativo: le frequenze indicate devono essere rispettate</label>
       <p class="mu">Qui servono ai controlli e alla lista della spesa (gli ingredienti in casa non vanno comprati). Nell'app vera li usa anche l'IA per scegliere i piatti.</p>
     </fieldset>
     <button class="grande" id="vai">Crea il piano</button>
@@ -316,7 +317,7 @@ const TIT={estrazione:"Lettura degli alimenti",piano:"Piani e cambio pasto",revi
 const $=s=>document.querySelector(s), K="mangiamo-anteprima-chiave", KF=K+"-fam", KM=K+"-modelli", KC=K+"-consumi";
 const nf=n=>n.toLocaleString("it-IT"), euro=n=>n.toFixed(2).replace(".",",");
 const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7,min:"30",bud:"",ing:"",fre:"",prodotti:[],riparto:{}};
+const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7,min:"30",bud:"",ing:"",fre:"",freT:false,prodotti:[],riparto:{}};
 const ORD=["colazione","spuntino","pranzo","merenda","cena"];
 const SPUNTINI=[
   P("spuntino","Mela e mandorle",228,5,25,12,3,0.9,[["mela",150],["mandorle",15]],"Taglia la mela a spicchi e accompagnala con le mandorle."),
@@ -404,8 +405,8 @@ function controlla(m){
   const CAT={branzino:"pesce",merluzzo:"pesce","tonno al naturale":"pesce",ceci:"legumi",lenticchie:"legumi",uova:"uova","yogurt greco":"latticini",ricotta:"latticini",feta:"latticini",mozzarella:"latticini"};
   String(m.d.fre||"").split(",").map(x=>x.trim()).filter(Boolean).forEach(r=>{
     const [a,v]=r.split(":"), al=(a||"").trim().toLowerCase(), volte=Number(v)||1; if(!al)return;
-    const giorni=gs.filter(g=>g.p.some(p=>p.i.some(x=>(x[0]+" "+(CAT[x[0]]||"")).toLowerCase().includes(al)))).length, atteso=Math.round(volte*gs.length/7);
-    if(giorni!==atteso)av.push(["info",`"${al}" compare in ${giorni} giorni, richiesti circa ${atteso}.`]);
+    const giorni=gs.filter(g=>g.p.some(p=>p.i.some(x=>(x[0]+" "+(CAT[x[0]]||"")).toLowerCase().includes(al)))).length, atteso=Math.min(gs.length,Math.round(volte*gs.length/7));
+    if(giorni!==atteso)av.push(m.d.freT?["gr",`Obbligatorio non rispettato: "${al}" compare in ${giorni} ${giorni===1?"giorno":"giorni"}, richiesti esattamente ${atteso}.`]:["info",`"${al}" compare in ${giorni} giorni, richiesti circa ${atteso}.`]);
   });
   const tmax=Math.max(0,...gs.flatMap(g=>g.p.map(p=>p.m))), minuti=Number(m.d.min)||30;
   if(tmax>minuti*1.15)av.push(["info",`Alcuni pasti richiedono ${tmax} minuti, oltre i ${minuti} disponibili.`]);
@@ -508,7 +509,7 @@ function carica(){
   $("#rim").hidden=MEMBRI.length<2; $("#rim").textContent="Rimuovi "+m.nome;
   $("#sesso").value=d.sesso;$("#eta").value=d.eta;$("#peso").value=d.peso;$("#alt").value=d.alt;
   $("#att").value=d.att;$("#obi").value=d.obi;$("#ali").value=d.ali;$("#kcal").value=d.kcal;$("#esi").value=d.esi||"";$("#gg").value=String(giorniN(d));
-  $("#min").value=d.min||"30";$("#bud").value=d.bud==null?"":d.bud;$("#ing").value=d.ing||"";$("#fre").value=d.fre||"";
+  $("#min").value=d.min||"30";$("#bud").value=d.bud==null?"":d.bud;$("#ing").value=d.ing||"";$("#fre").value=d.fre||"";$("#fre-t").checked=!!d.freT;
   document.querySelectorAll("#pat input").forEach(c=>c.checked=d.pat.includes(c.value));
   document.querySelectorAll("#pasti input").forEach(c=>c.checked=d.pasti.includes(c.value));
   $("#vai").textContent="Crea il piano per "+m.nome;
@@ -556,7 +557,7 @@ function aggiorna(){
   const m=MEMBRI[att], d=m.d;
   d.sesso=$("#sesso").value; d.eta=parseFloat($("#eta").value); d.peso=parseFloat($("#peso").value.replace(",",".")); d.alt=parseFloat($("#alt").value);
   d.att=$("#att").value; d.obi=$("#obi").value; d.ali=$("#ali").value; d.kcal=$("#kcal").value.trim(); d.esi=$("#esi").value;
-  d.min=$("#min").value.trim(); d.bud=$("#bud").value.trim(); d.ing=$("#ing").value; d.fre=$("#fre").value;
+  d.min=$("#min").value.trim(); d.bud=$("#bud").value.trim(); d.ing=$("#ing").value; d.fre=$("#fre").value; d.freT=$("#fre-t").checked;
   d.pat=[...document.querySelectorAll("#pat input:checked")].map(c=>c.value);
   const vecchi=d.pasti.join();
   d.pasti=[...document.querySelectorAll("#pasti input:checked")].map(c=>c.value);
@@ -564,7 +565,7 @@ function aggiorna(){
   d.gg=giorniN({gg:$("#gg").value});
   mostraFab(); salvaFam();
 }
-["#sesso","#eta","#peso","#alt","#att","#obi","#ali","#kcal","#esi","#gg","#min","#bud","#ing","#fre","#pat","#pasti"].forEach(s=>{$(s).addEventListener("input",aggiorna);$(s).addEventListener("change",aggiorna)});
+["#sesso","#eta","#peso","#alt","#att","#obi","#ali","#kcal","#esi","#gg","#min","#bud","#ing","#fre","#fre-t","#pat","#pasti"].forEach(s=>{$(s).addEventListener("input",aggiorna);$(s).addEventListener("change",aggiorna)});
 // gli ingredienti disponibili cambiano subito cosa è «già in casa» nella lista della spesa
 $("#ing").addEventListener("input",()=>{if(MEMBRI[att].fatto||MEMBRI.some(x=>x.fatto))mostra()});
 // il budget aggiorna subito il confronto con il costo stimato
