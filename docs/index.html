@@ -155,9 +155,13 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
         <label for="gg">Giorni del piano
           <select id="gg"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option value="7">7 (settimana intera)</option></select>
         </label>
+        <label for="min">Minuti per pasto<input id="min" type="number" inputmode="numeric"></label>
+        <label for="bud">Budget settimanale (€)<input id="bud" type="number" inputmode="numeric"></label>
       </div>
       <p class="mu">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
-      <p class="mu">Nell'app vera puoi indicare anche tempo, budget, ingredienti e frequenze: li usa l'IA. Qui non cambiano il piano di esempio.</p>
+      <label for="ing">Ingredienti disponibili (separati da virgola)<input id="ing" autocomplete="off"></label>
+      <label for="fre">Quante volte a settimana, formato alimento:volte (es. pesce:3, legumi:4)<input id="fre" autocomplete="off"></label>
+      <p class="mu">Qui servono ai controlli e alla lista della spesa (gli ingredienti in casa non vanno comprati). Nell'app vera li usa anche l'IA per scegliere i piatti.</p>
     </fieldset>
     <button class="grande" id="vai">Crea il piano</button>
     <button type="button" class="grande sec" id="tutti" style="margin-top:8px">Crea i piani per tutta la famiglia</button>
@@ -237,7 +241,7 @@ const TIT={estrazione:"Lettura degli alimenti",piano:"Piani e cambio pasto",revi
 const $=s=>document.querySelector(s), K="mangiamo-anteprima-chiave", KF=K+"-fam", KM=K+"-modelli", KC=K+"-consumi";
 const nf=n=>n.toLocaleString("it-IT"), euro=n=>n.toFixed(2).replace(".",",");
 const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7,prodotti:[],riparto:{}};
+const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7,min:"30",bud:"",ing:"",fre:"",prodotti:[],riparto:{}};
 const ORD=["colazione","spuntino","pranzo","merenda","cena"];
 const SPUNTINI=[
   P("spuntino","Mela e mandorle",228,5,25,12,3,0.9,[["mela",150],["mandorle",15]],"Taglia la mela a spicchi e accompagnala con le mandorle."),
@@ -308,7 +312,8 @@ function costruisci(m){
 }
 /** Controlli sul piano: stessa logica di analizzaPiano() dell'app. */
 function controlla(m){
-  const fb=fabbisogno(m.d), av=[], gs=m.giorni, n=gs.length||1;
+  const fb=fabbisogno(m.d); if(!fb)return [["att","I dati non sono validi: correggili e ricrea il piano."]];
+  const av=[], gs=m.giorni, n=gs.length||1;
   const med=f=>gs.reduce((a,g)=>a+g.p.reduce((s,p)=>s+f(p),0),0)/n;
   const k=med(p=>p.k), pr=med(p=>p.p), ca=med(p=>p.c), gr=med(p=>p.g), sc=(v,o)=>o?(v-o)/o:0, pc=x=>(x>0?"+":"")+Math.round(x*100)+"%";
   if(Math.abs(sc(k,fb.k))>.1)av.push(["att",`Calorie medie ${Math.round(k)} contro un obiettivo di ${fb.k} (${pc(sc(k,fb.k))}).`]);
@@ -320,7 +325,20 @@ function controlla(m){
   if(rip){const mira=kcalPasti(fb.k,tipiScelti(m.d),rip);
     tipiScelti(m.d).forEach(t=>{const v=gs.flatMap(g=>g.p.filter(p=>p.t===t).map(p=>p.k)); if(!v.length)return; const mm=v.reduce((a,b)=>a+b,0)/v.length;
       if(Math.abs(mm-mira[t])/mira[t]>.25)av.push(["att",`Pasto "${t}": in media ${Math.round(mm)} kcal, previste circa ${mira[t]} (distribuzione scelta da te).`])})}
-  if(!av.length)av.push(["info",`Controllo completato: calorie medie ${nf(Math.round(k))} kcal (${pc(sc(k,fb.k))}), proteine ${Math.round(pr)} g (${pc(sc(pr,fb.P))}), nessuno squilibrio oltre le soglie.`]);
+  /* frequenze, tempo e budget (stessa logica di analizzaPiano) */
+  const CAT={branzino:"pesce",merluzzo:"pesce","tonno al naturale":"pesce",ceci:"legumi",lenticchie:"legumi",uova:"uova","yogurt greco":"latticini",ricotta:"latticini",feta:"latticini",mozzarella:"latticini"};
+  String(m.d.fre||"").split(",").map(x=>x.trim()).filter(Boolean).forEach(r=>{
+    const [a,v]=r.split(":"), al=(a||"").trim().toLowerCase(), volte=Number(v)||1; if(!al)return;
+    const giorni=gs.filter(g=>g.p.some(p=>p.i.some(x=>(x[0]+" "+(CAT[x[0]]||"")).toLowerCase().includes(al)))).length, atteso=Math.round(volte*gs.length/7);
+    if(giorni!==atteso)av.push(["info",`"${al}" compare in ${giorni} giorni, richiesti circa ${atteso}.`]);
+  });
+  const tmax=Math.max(0,...gs.flatMap(g=>g.p.map(p=>p.m))), minuti=Number(m.d.min)||30;
+  if(tmax>minuti*1.15)av.push(["info",`Alcuni pasti richiedono ${tmax} minuti, oltre i ${minuti} disponibili.`]);
+  const bud=Number(String(m.d.bud==null?"":m.d.bud).replace(",","."));
+  if(bud>0){const spesa=gs.reduce((a,g)=>a+g.p.reduce((x,p)=>x+p.e,0),0), tetto=bud*gs.length/7;
+    if(spesa>tetto*1.1)av.push(["att",`Costo stimato ${spesa.toFixed(0)} € sopra il budget di ${tetto.toFixed(0)} €.`])}
+  const daCorreggere=av.some(a=>a[0]!=="info");
+  if(!daCorreggere)av.unshift(["info",`Controllo completato: calorie medie ${nf(Math.round(k))} kcal (${pc(sc(k,fb.k))}), proteine ${Math.round(pr)} g (${pc(sc(pr,fb.P))}), nessuno squilibrio oltre le soglie.`]);
   else av.push(["info","Nell'app l'intelligenza artificiale corregge il piano (fino a 3 tentativi) quando trova questi problemi."]);
   return av;
 }
@@ -415,6 +433,7 @@ function carica(){
   $("#rim").hidden=MEMBRI.length<2; $("#rim").textContent="Rimuovi "+m.nome;
   $("#sesso").value=d.sesso;$("#eta").value=d.eta;$("#peso").value=d.peso;$("#alt").value=d.alt;
   $("#att").value=d.att;$("#obi").value=d.obi;$("#ali").value=d.ali;$("#kcal").value=d.kcal;$("#esi").value=d.esi||"";$("#gg").value=String(giorniN(d));
+  $("#min").value=d.min||"30";$("#bud").value=d.bud==null?"":d.bud;$("#ing").value=d.ing||"";$("#fre").value=d.fre||"";
   document.querySelectorAll("#pat input").forEach(c=>c.checked=d.pat.includes(c.value));
   document.querySelectorAll("#pasti input").forEach(c=>c.checked=d.pasti.includes(c.value));
   $("#vai").textContent="Crea il piano per "+m.nome;
@@ -462,6 +481,7 @@ function aggiorna(){
   const m=MEMBRI[att], d=m.d;
   d.sesso=$("#sesso").value; d.eta=parseFloat($("#eta").value); d.peso=parseFloat($("#peso").value.replace(",",".")); d.alt=parseFloat($("#alt").value);
   d.att=$("#att").value; d.obi=$("#obi").value; d.ali=$("#ali").value; d.kcal=$("#kcal").value.trim(); d.esi=$("#esi").value;
+  d.min=$("#min").value.trim(); d.bud=$("#bud").value.trim(); d.ing=$("#ing").value; d.fre=$("#fre").value;
   d.pat=[...document.querySelectorAll("#pat input:checked")].map(c=>c.value);
   const vecchi=d.pasti.join();
   d.pasti=[...document.querySelectorAll("#pasti input:checked")].map(c=>c.value);
@@ -469,11 +489,16 @@ function aggiorna(){
   d.gg=giorniN({gg:$("#gg").value});
   mostraFab(); salvaFam();
 }
-["#sesso","#eta","#peso","#alt","#att","#obi","#ali","#kcal","#esi","#gg","#pat","#pasti"].forEach(s=>{$(s).addEventListener("input",aggiorna);$(s).addEventListener("change",aggiorna)});
+["#sesso","#eta","#peso","#alt","#att","#obi","#ali","#kcal","#esi","#gg","#min","#bud","#ing","#fre","#pat","#pasti"].forEach(s=>{$(s).addEventListener("input",aggiorna);$(s).addEventListener("change",aggiorna)});
+// gli ingredienti disponibili cambiano subito cosa è «già in casa» nella lista della spesa
+$("#ing").addEventListener("input",()=>{if(MEMBRI[att].fatto||MEMBRI.some(x=>x.fatto))mostra()});
+const listaCasa=d=>String(d.ing||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+/** Ingredienti da comprare: somma dei piani; "già in casa" solo se lo è per tutte le persone che lo usano. */
 function voci(ms){
   const tot=new Map();
-  ms.forEach(m=>m.giorni.forEach(g=>g.p.forEach(p=>p.i.forEach(([n,q])=>tot.set(n,(tot.get(n)||0)+q)))));
-  return [...tot].map(([n,q])=>({n,q,c:CASA.some(d=>n.includes(d))})).sort((a,b)=>a.c-b.c||a.n.localeCompare(b.n,"it"));
+  ms.forEach(m=>{const casa=listaCasa(m.d); m.giorni.forEach(g=>g.p.forEach(p=>p.i.forEach(([n,q])=>{
+    const c=casa.some(d=>n.includes(d)||d.includes(n)), x=tot.get(n)||{q:0,c:true}; tot.set(n,{q:x.q+q,c:x.c&&c});})))});
+  return [...tot].map(([n,x])=>({n,q:x.q,c:x.c})).sort((a,b)=>a.c-b.c||a.n.localeCompare(b.n,"it"));
 }
 function mostra(){
   const m=MEMBRI[att], ha=!!m.fatto&&m.giorni.length>0, fam=MEMBRI.filter(x=>x.fatto);
