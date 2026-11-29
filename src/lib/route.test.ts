@@ -129,7 +129,8 @@ describe("API piano", () => {
     const dati = await res.json();
     expect(res.status).toBe(200);
     expect(crea).toHaveBeenCalledTimes(1);
-    expect(prompts()[0]).toContain("Martedì, Giovedì, Sabato");
+    expect(prompts()[0]).toContain("GERARCHIA DEI PASTI");
+    expect(prompts()[0]).toContain("in giorni ben distanziati scelti da te");
     expect(giorniPesce(dati.piano)).toHaveLength(3);
     expect(dati.avvisi.some((a: { gravita: string }) => a.gravita === "grave")).toBe(false);
     expect(dati.avvisi.find((a: { testo: string }) => a.testo.startsWith("Obbligo rispettato"))).toMatchObject({ gravita: "info", testo: expect.stringContaining("esattamente 3 giorni") });
