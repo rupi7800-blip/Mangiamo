@@ -134,6 +134,27 @@ describe("rispettare le frequenze senza alterare i piatti", () => {
     const prima = new Set([...piatti(p), pollo.nome, cena.nome]);
     for (const n of piatti(con.piano)) expect(prima.has(n)).toBe(true);
   });
+  it("alimenti diversi non vengono pretesi nello stesso giorno, se si può evitare (manzo 1, pollo 1, legumi 3)", () => {
+    const p = piano(sette(() => LEGUMI), sette(() => PESCE));
+    const manzo = (tipo: string) => pasto(tipo, "Manzo con patate e insalata", [{ nome: "manzo", categoria: "carne" }, { nome: "patate", categoria: "tuberi" }]);
+    const pollo = (tipo: string) => pasto(tipo, "Pollo con riso e zucchine", [{ nome: "pollo", categoria: "carne" }, { nome: "riso", categoria: "cereali" }]);
+    const neutro = (tipo: string) => pasto(tipo, "Tacchino con farro e spinaci", [{ nome: "tacchino", categoria: "carne" }, { nome: "farro", categoria: "cereali" }]);
+    const candidati = (tipo: string, alimento: string) => (alimento === "manzo" ? [manzo(tipo)] : alimento === "pollo" ? [pollo(tipo)] : [neutro(tipo)]);
+    const e = rispettaFrequenze(p, [f("manzo", 1), f("pollo", 1), f("ceci", 3)], 7, { candidati });
+    expect(e.rispettato).toBe(true);
+    const gm = giorniCon(e.piano, "manzo"), gp = giorniCon(e.piano, "pollo");
+    expect(gm).toHaveLength(1);
+    expect(gp).toHaveLength(1);
+    expect(gm[0]).not.toBe(gp[0]);
+    expect(giorniCon(e.piano, "ceci")).toHaveLength(3);
+  });
+  it("«formaggi» comprende mozzarella, ricotta, parmigiano e simili", () => {
+    const mozz = pasto("cena", "Insalata di mozzarella e pomodori", [{ nome: "mozzarella", categoria: "latticini" }, { nome: "pomodori", categoria: "verdura" }]);
+    expect(pastoHa(mozz, "formaggi")).toBe(true);
+    expect(pastoHa(mozz, "formaggio")).toBe(true);
+    const yogurt = pasto("colazione", "Yogurt e avena", [{ nome: "yogurt greco", categoria: "latticini" }]);
+    expect(pastoHa(yogurt, "formaggi")).toBe(false);
+  });
   it("più frequenze insieme: nessuna mossa ne rompe un'altra", () => {
     const p = piano(sette((i) => (i % 2 ? PESCE : LEGUMI)), sette((i) => (i % 3 === 0 ? CARNE : RISO)));
     const fr = [f("pesce", 3), f("ceci", 3), f("pollo", 3)];

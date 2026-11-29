@@ -19,7 +19,16 @@ export const giorniDistribuiti = (k: number, n: number): number[] =>
   k <= 0 || n <= 0 ? [] : Array.from({ length: Math.min(k, n) }, (_, i) => Math.floor(((i + 0.5) * n) / Math.min(k, n)));
 
 const testoIngrediente = (i: { nome: string; categoria?: string }) => `${i.nome} ${i.categoria ?? ""}`.toLowerCase();
-export const pastoHa = (p: Pasto, chiave: string): boolean => p.ingredienti.some((i) => testoIngrediente(i).includes(chiave));
+const FORMAGGI = ["formagg", "mozzarella", "ricotta", "feta", "parmigian", "grana", "pecorino", "scamorza", "provola", "stracchino", "burrata", "gorgonzola", "asiago", "caprino", "mascarpone", "emmental", "fontina", "taleggio", "fiocchi di latte", "primosale", "halloumi", "cottage"];
+/** Parole da cercare per un alimento richiesto: i nomi generici (formaggi, uovo…) comprendono i prodotti veri. */
+const termini = (chiave: string): string[] => {
+  if (chiave === "formaggi" || chiave === "formaggio") return FORMAGGI;
+  if (chiave === "uovo") return ["uova", "uovo"];
+  if (chiave === "legume") return ["legum"];
+  if (chiave === "pesci") return ["pesce"];
+  return [chiave];
+};
+export const pastoHa = (p: Pasto, chiave: string): boolean => { const t = termini(chiave); return p.ingredienti.some((i) => { const x = testoIngrediente(i); return t.some((w) => x.includes(w)); }); };
 export const giornoHa = (g: Giorno, chiave: string): boolean => g.pasti.some((p) => pastoHa(p, chiave));
 const giorniCon = (piano: Piano, chiave: string): number[] => piano.giorni.flatMap((g, i) => (giornoHa(g, chiave) ? [i] : []));
 const chiaveDi = (a: string) => a.trim().toLowerCase();
@@ -54,14 +63,36 @@ export type VincoliGiorno = { includi: string[]; escludi: string[] };
 
 type Regola = { alimento: string; chiave: string; k: number; target: Set<number> };
 
-/** Giorni in cui ogni alimento deve esserci, scelti una volta sola dal piano di partenza. */
+/**
+ * Giorni in cui ogni alimento deve esserci, scelti una volta sola dal piano di partenza.
+ * Gli alimenti che hanno già abbastanza giorni si fissano per primi; gli altri finiscono nei giorni meno carichi,
+ * così due alimenti diversi non vengono pretesi nello stesso giorno se si può evitare (un giorno ha pochi pasti principali).
+ */
 function regole(piano: Piano, frequenze: Frequenza[], giorni: number): Regola[] {
   const n = piano.giorni.length;
-  return frequenze.map((f) => ({ alimento: f.alimento.trim(), chiave: chiaveDi(f.alimento), volte: f.volteSettimana })).filter((f) => f.chiave)
-    .map((f) => {
-      const k = Math.min(giorniAttesi(f.volte, giorni), n);
-      return { alimento: f.alimento, chiave: f.chiave, k, target: new Set(giorniTarget(giorniCon(piano, f.chiave), k, n)) };
-    });
+  const elenco = frequenze.map((f, indice) => ({ indice, alimento: f.alimento.trim(), chiave: chiaveDi(f.alimento), volte: f.volteSettimana })).filter((f) => f.chiave)
+    .map((f) => ({ ...f, k: Math.min(giorniAttesi(f.volte, giorni), n), S: giorniCon(piano, f.chiave) }));
+  const carico = new Array<number>(n).fill(0);
+  const scelti = new Map<number, number[]>();
+  const fissa = (f: (typeof elenco)[number], T: number[]) => { scelti.set(f.indice, T); T.forEach((d) => { carico[d]++; }); };
+  for (const f of elenco.filter((x) => x.S.length >= x.k)) fissa(f, giorniTarget(f.S, f.k, n));
+  for (const f of elenco.filter((x) => x.S.length < x.k)) {
+    const base = giorniTarget(f.S, f.k, n);
+    if (base.every((d) => carico[d] === 0 || f.S.includes(d))) { fissa(f, base); continue; }
+    const T = [...f.S];
+    while (T.length < f.k) {
+      let migliore = -1, punteggio = -Infinity;
+      for (let d = 0; d < n; d++) {
+        if (T.includes(d)) continue;
+        const dist = T.length ? Math.min(...T.map((t) => Math.abs(t - d))) : 0;
+        const p = -1000 * carico[d] + dist + (base.includes(d) ? 0.5 : 0);
+        if (p > punteggio) { punteggio = p; migliore = d; }
+      }
+      T.push(migliore);
+    }
+    fissa(f, T.sort((x, y) => x - y));
+  }
+  return elenco.sort((x, y) => x.indice - y.indice).map((f) => ({ alimento: f.alimento, chiave: f.chiave, k: f.k, target: new Set(scelti.get(f.indice) ?? []) }));
 }
 
 /** Per ogni giorno: cosa deve contenere e cosa non deve contenere, per rispettare tutti gli obblighi. */

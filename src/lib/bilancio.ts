@@ -2,6 +2,7 @@ import type { Piano, Richiesta } from "./schema";
 import type { Macro } from "./nutrition";
 import { kcalPerPasto, metabolismoBasale } from "./nutrition";
 import { valutaQualita } from "./qualita";
+import { giornoHa } from "./frequenze";
 
 export type Avviso = { gravita: "info" | "attenzione" | "grave"; testo: string };
 
@@ -65,7 +66,7 @@ export function analizzaPiano(
   // Frequenze richieste per alimento
   for (const f of r.frequenze) {
     const chiave = f.alimento.toLowerCase();
-    const volte = g.filter((d) => d.pasti.some((p) => p.ingredienti.some((i) => `${i.nome} ${i.categoria ?? ""}`.toLowerCase().includes(chiave)))).length;
+    const volte = g.filter((d) => giornoHa(d, chiave)).length;
     const atteso = Math.min(r.giorni, Math.round((f.volteSettimana * r.giorni) / 7));
     if (volte !== atteso)
       avvisi.push(r.frequenzeTassative
