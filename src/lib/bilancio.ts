@@ -15,6 +15,15 @@ export function analizzaPiano(
   const g = piano.giorni;
   if (g.length !== r.giorni)
     avvisi.push({ gravita: "grave", testo: `Il piano ha ${g.length} giorni invece di ${r.giorni}: deve avere esattamente i giorni richiesti, da Lunedì in poi.` });
+  // Ogni giorno deve avere esattamente i pasti richiesti (colazione, spuntino, pranzo, ...).
+  const richiesti = new Set<string>(r.pastiPerGiorno);
+  for (const giorno of g) {
+    const presenti = new Set(giorno.pasti.map((p) => p.tipo));
+    const mancano = [...richiesti].filter((t) => !presenti.has(t));
+    const inPiu = [...presenti].filter((t) => !richiesti.has(t));
+    if (mancano.length) avvisi.push({ gravita: "attenzione", testo: `${giorno.nome}: mancano ${mancano.join(", ")}.` });
+    if (inPiu.length) avvisi.push({ gravita: "attenzione", testo: `${giorno.nome}: pasti non richiesti (${inPiu.join(", ")}).` });
+  }
   const tot = (f: (p: Piano["giorni"][0]["pasti"][0]) => number) =>
     media(g.map((d) => d.pasti.reduce((s, p) => s + f(p), 0)));
 

@@ -145,7 +145,9 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
     <fieldset><legend>Pasti</legend>
       <div class="riga" id="pasti">
         <label class="sp"><input type="checkbox" value="colazione" checked>colazione</label>
+        <label class="sp"><input type="checkbox" value="spuntino">spuntino</label>
         <label class="sp"><input type="checkbox" value="pranzo" checked>pranzo</label>
+        <label class="sp"><input type="checkbox" value="merenda">merenda</label>
         <label class="sp"><input type="checkbox" value="cena" checked>cena</label>
       </div>
       <div class="riga">
@@ -154,7 +156,7 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
         </label>
       </div>
       <p class="mu">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
-      <p class="mu">Nell'app vera puoi scegliere anche spuntino e merenda e indicare tempo, budget, ingredienti e frequenze: li usa l'IA. Qui non cambiano il piano di esempio.</p>
+      <p class="mu">Nell'app vera puoi indicare anche tempo, budget, ingredienti e frequenze: li usa l'IA. Qui non cambiano il piano di esempio.</p>
     </fieldset>
     <button class="grande" id="vai">Crea il piano</button>
     <button type="button" class="grande sec" id="tutti" style="margin-top:8px">Crea i piani per tutta la famiglia</button>
@@ -235,6 +237,15 @@ const $=s=>document.querySelector(s), K="mangiamo-anteprima-chiave", KF=K+"-fam"
 const nf=n=>n.toLocaleString("it-IT"), euro=n=>n.toFixed(2).replace(".",",");
 const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7,prodotti:[]};
+const ORD=["colazione","spuntino","pranzo","merenda","cena"];
+const SPUNTINI=[
+  P("spuntino","Mela e mandorle",228,5,25,12,3,0.9,[["mela",150],["mandorle",15]],"Taglia la mela a spicchi e accompagnala con le mandorle."),
+  P("spuntino","Yogurt greco e noci",190,15,10,10,2,1.1,[["yogurt greco",125],["noci",12]],"Versa lo yogurt in una ciotola e aggiungi le noci."),
+  P("spuntino","Frutta fresca e frutta secca",209,4,28,9,3,1.0,[["pera",150],["nocciole",15]],"Servi la frutta con una manciata di nocciole.")];
+const MERENDE=[
+  P("merenda","Pane integrale e ricotta",223,12,28,7,4,0.8,[["pane integrale",50],["ricotta",60]],"Spalma la ricotta sul pane."),
+  P("merenda","Hummus di ceci e verdure crude",193,8,20,9,5,1.0,[["ceci",70],["carote",80],["olio",5]],"Frulla i ceci con l'olio e servi con bastoncini di verdura."),
+  P("merenda","Banana e burro di arachidi",237,7,32,9,2,0.7,[["banana",120],["burro di arachidi",15]],"Taglia la banana a rondelle e aggiungi il burro di arachidi.")];
 const NOMI_GIORNI=["Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato","Domenica"];
 
 function basale(d){return Math.round(10*d.peso+6.25*d.alt-5*d.eta+(d.sesso==="uomo"?5:-161))}
@@ -259,6 +270,7 @@ function settimana(m){
   return NOMI_GIORNI.map((nome,i)=>{
     let ps=m.tpl[i%2].p.map(p=>({...p}));
     if(i>=2){const t=["colazione","pranzo","cena"][i%3], alt=m.alt0[t]; if(alt)ps=ps.map(p=>p.t===t?{...alt,t}:p)}
+    ps=[...ps,{...SPUNTINI[i%3]},{...MERENDE[(i+1)%3]}].sort((a,b)=>ORD.indexOf(a.t)-ORD.indexOf(b.t));
     return {n:nome,p:ps};
   });
 }
@@ -494,7 +506,10 @@ $("#rim").onclick=()=>{
 };
 $("#piano").addEventListener("click",e=>{
   const b=e.target.closest("button[data-g]"); if(!b) return;
-  const m=MEMBRI[att], p=m.giorni[b.dataset.g].p, i=+b.dataset.p, prec=p[i], a=m.alt[prec.t];
+  const m=MEMBRI[att], p=m.giorni[b.dataset.g].p, i=+b.dataset.p, prec=p[i];
+  const altro=prec.t==="spuntino"?SPUNTINI:prec.t==="merenda"?MERENDE:null;
+  const a=m.alt[prec.t]||(altro&&altro.find(x=>x.n!==prec.n));
+  if(!a)return;
   const alt=scalaPasto(a,prec.k/(a.k||1)); alt.t=prec.t; // stesse calorie del pasto sostituito
   p[i]=alt; m.alt[prec.t]={...prec};
   registra("piano",scelte.piano||PRED.piano,Math.round(900/3*3),Math.round(JSON.stringify(alt).length/3)); disegnaConsumi();

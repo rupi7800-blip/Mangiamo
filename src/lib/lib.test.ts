@@ -30,7 +30,7 @@ describe("nutrizione", () => {
 
 describe("bilancio", () => {
   const obiettivo = { kcal: 2760, proteineG: 120, carboidratiG: 300, grassiG: 120 };
-  const tre = (nome: string) => [0, 1, 2].map(() => pasto(920, nome, 40, 100, 40));
+  const tre = (nome: string) => ["colazione", "pranzo", "cena"].map((tipo) => ({ ...pasto(920, nome, 40, 100, 40), tipo }));
   it("nessun avviso grave se il piano è in linea", () => {
     const a = analizzaPiano(settimana(tre("pesce")), r, obiettivo);
     expect(a.filter((x) => x.gravita !== "info")).toEqual([]);
@@ -44,7 +44,7 @@ describe("bilancio", () => {
 
 describe("numero di giorni del piano", () => {
   const obiettivo = { kcal: 2760, proteineG: 120, carboidratiG: 300, grassiG: 120 };
-  const tre = [0, 1, 2].map(() => pasto(920, "pesce", 40, 100, 40));
+  const tre = ["colazione", "pranzo", "cena"].map((tipo) => ({ ...pasto(920, "pesce", 40, 100, 40), tipo }));
   const piano = (n: number) => ({ giorni: GIORNI_SETTIMANA.slice(0, n).map((nome) => ({ nome, pasti: tre })) });
   const conGiorni = (n: number) => richiestaSchema.parse({ profilo, alimentazione: "mediterranea", giorni: n });
 
@@ -79,6 +79,47 @@ describe("numero di giorni del piano", () => {
     expect(costruisciRichiesta(conGiorni(3), obiettivo)).toContain("3 giorni (Lunedì, Martedì, Mercoledì)");
     expect(costruisciRichiesta(conGiorni(1), obiettivo)).toContain("1 giorno (Lunedì)");
     expect(costruisciRichiesta(conGiorni(7), obiettivo)).toContain("settimanale completo");
+  });
+});
+
+describe("spuntino e merenda", () => {
+  const obiettivo = { kcal: 2760, proteineG: 120, carboidratiG: 300, grassiG: 120 };
+  const cinque = ["colazione", "spuntino", "pranzo", "merenda", "cena"];
+  const conPasti = (pastiPerGiorno: string[]) => richiestaSchema.parse({ profilo, alimentazione: "mediterranea", pastiPerGiorno });
+  const giornata = (tipi: string[], kcal: number) => tipi.map((tipo) => ({ ...pasto(kcal, "x", 30, 60, 20), tipo }));
+  const piano = (tipi: string[], kcal: number) => settimana(giornata(tipi, kcal));
+
+  it("la richiesta accetta tutti e cinque i pasti, il modulo li manda nell'ordine della giornata", () => {
+    expect(conPasti(cinque).pastiPerGiorno).toEqual(cinque);
+    const c = costruisciCorpo({ ...DATI_INIZIALI, pasti: ["cena", "merenda", "colazione", "spuntino", "pranzo"] });
+    expect(c.pastiPerGiorno).toEqual(cinque);
+    expect(richiestaSchema.safeParse(c).success).toBe(true);
+    expect(costruisciCorpo({ ...DATI_INIZIALI, pasti: ["merenda", "colazione"] }).pastiPerGiorno).toEqual(["colazione", "merenda"]);
+  });
+  it("le calorie indicative per pasto sommano al totale, con spuntino e merenda più piccoli", () => {
+    const k = kcalPerPasto(2000, cinque);
+    expect(Object.values(k).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(1998);
+    expect(Object.values(k).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(2002);
+    expect(k.spuntino).toBeLessThan(k.pranzo / 2);
+    expect(k.merenda).toBeLessThan(k.colazione / 2);
+    expect(kcalPerPasto(1800, ["pranzo"])).toEqual({ pranzo: 1800 });
+    expect(kcalPerPasto(2400, ["colazione", "pranzo", "cena"]).pranzo).toBeGreaterThan(kcalPerPasto(2400, cinque).pranzo);
+  });
+  it("il prompt elenca i pasti in ordine e le calorie di ciascuno", () => {
+    const t = costruisciRichiesta(conPasti(cinque), obiettivo);
+    expect(t).toContain("colazione, spuntino, pranzo, merenda, cena");
+    expect(t).toMatch(/spuntino circa \d+ kcal/);
+    expect(t).toMatch(/merenda circa \d+ kcal/);
+  });
+  it("segnala i pasti mancanti o in più, giorno per giorno", () => {
+    const r5 = conPasti(cinque);
+    const ok = analizzaPiano(piano(cinque, 552), r5, obiettivo);
+    expect(ok.some((x) => x.testo.includes("mancano") || x.testo.includes("non richiesti"))).toBe(false);
+    const senzaSnack = analizzaPiano(piano(["colazione", "pranzo", "cena"], 920), r5, obiettivo);
+    expect(senzaSnack.some((x) => x.testo === "Lunedì: mancano spuntino, merenda.")).toBe(true);
+    expect(senzaSnack.filter((x) => x.testo.includes("mancano"))).toHaveLength(7);
+    const inPiu = analizzaPiano(piano(cinque, 552), conPasti(["colazione", "pranzo", "cena"]), obiettivo);
+    expect(inPiu.some((x) => x.testo === "Lunedì: pasti non richiesti (spuntino, merenda).")).toBe(true);
   });
 });
 
@@ -128,6 +169,7 @@ describe("chiave IA", () => {
 });
 
 import { costruisciCorpo, DATI_INIZIALI, giorniValidi, leggiFamiglia, nuovoMembro, unisciSpesa } from "./famiglia";
+import { kcalPerPasto } from "./nutrition";
 describe("famiglia", () => {
   it("il modulo di partenza produce una richiesta valida", () => {
     expect(richiestaSchema.safeParse(costruisciCorpo(DATI_INIZIALI)).success).toBe(true);
@@ -164,7 +206,7 @@ describe("famiglia", () => {
 describe("frequenze per categoria", () => {
   it("riconosce 'pesce' anche se l'ingrediente è 'branzino'", () => {
     const pasto3 = { ...pasto(920, "branzino", 40, 100, 40), ingredienti: [{ nome: "branzino", grammi: 200, categoria: "pesce" }] };
-    const piano = settimana([pasto3, pasto3, pasto3]);
+    const piano = settimana(["colazione", "pranzo", "cena"].map((tipo) => ({ ...pasto3, tipo })));
     const a = analizzaPiano(piano, r, { kcal: 2760, proteineG: 120, carboidratiG: 300, grassiG: 120 });
     expect(a.some((x) => x.testo.includes("pesce"))).toBe(false);
   });

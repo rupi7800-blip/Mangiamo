@@ -3,6 +3,7 @@ import type { Piano } from "./schema";
 import type { VoceSpesa } from "./spesa";
 import type { Consumo } from "./modelli";
 import { pulisciProdotti, type ProdottoSpesa } from "./prodotti";
+import { TIPI_PASTO } from "./schema";
 
 /** Valori dei campi del modulo di una persona (i numeri restano testo finché non si invia). */
 export type Dati = {
@@ -56,7 +57,7 @@ export function costruisciCorpo(d: Dati) {
     profilo: { sesso: d.sesso, eta: num(d.eta), pesoKg: num(d.peso), altezzaCm: num(d.altezza), attivita: d.attivita, obiettivo: d.obiettivo },
     alimentazione: d.alimentazione, patologie: d.patologie, esigenze: d.esigenze.trim() || undefined,
     kcalManuali: num(d.kcal), ingredienti: lista(d.ingredienti),
-    giorni: giorniValidi(d.giorni), pastiPerGiorno: d.pasti, minutiPerPasto: num(d.minuti) ?? 30,
+    giorni: giorniValidi(d.giorni), pastiPerGiorno: TIPI_PASTO.filter((t) => d.pasti.includes(t)), minutiPerPasto: num(d.minuti) ?? 30,
     budgetSettimanaleEuro: num(d.budget),
     frequenze: lista(d.frequenze).map((s) => {
       const [alimento, volte] = s.split(":");
