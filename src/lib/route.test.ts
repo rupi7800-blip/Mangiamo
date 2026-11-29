@@ -100,21 +100,67 @@ describe("API piano", () => {
     expect(crea).not.toHaveBeenCalled();
   });
 
-  it("frequenze tassative: se l'IA non le rispetta, il piano viene fatto correggere e la richiesta lo dice", async () => {
-    const conPesce = (n: number) => ({ giorni: piano.giorni.map((g, i) => ({ ...g, pasti: g.pasti.map((p) => (p.tipo === "cena" && i < n ? { ...p, ingredienti: [{ nome: "branzino", grammi: 200, categoria: "pesce" }] } : p)) })) });
-    let n = 0;
-    crea.mockImplementation(async () => ok(JSON.stringify(conPesce(++n === 1 ? 6 : 3))));
-    const dati = await (await chiama({ ...base, patologie: [], frequenze: [{ alimento: "pesce", volteSettimana: 3 }], frequenzeTassative: true })).json();
-    expect(crea.mock.calls[0][0].messages[0].content).toContain('OBBLIGATORIO: "pesce" deve comparire in esattamente 3 giorni su 7');
-    expect(crea.mock.calls[1][0].messages[0].content).toContain('Obbligatorio non rispettato: "pesce" compare in 6 giorni, richiesti esattamente 3.');
+  // Piano che non ha squilibri (così nessuna ripetizione dell'IA dipende da altro): 919 kcal a pasto, macro in linea con l'obiettivo.
+  const bilanciato = (giorniConPesce: number[]) => ({
+    giorni: GIORNI.map((nome, i) => ({ nome, pasti: ["colazione", "pranzo", "cena"].map((tipo) => ({
+      ...pasto(tipo), proteine: 41, carboidrati: 115, grassi: 33, kcal: 919, minuti: 20,
+      ingredienti: tipo === "cena" && giorniConPesce.includes(i) ? [{ nome: "branzino", grammi: 200, categoria: "pesce" }] : [{ nome: "riso", grammi: 80 }],
+    })) })),
+  });
+  const conObbligo = { ...base, patologie: [], frequenze: [{ alimento: "pesce", volteSettimana: 3 }], frequenzeTassative: true };
+  const giorniPesce = (piano: { giorni: { pasti: { ingredienti: { categoria?: string }[] }[] }[] }) => piano.giorni.flatMap((g, i) => (g.pasti.some((p) => p.ingredienti.some((x) => x.categoria === "pesce")) ? [i] : []));
+
+  it("frequenze tassative: se l'IA le viola, il piano consegnato le rispetta comunque, senza chiamare di nuovo l'IA", async () => {
+    crea.mockImplementation(async () => ok(JSON.stringify(bilanciato([0, 1, 2, 3, 4, 5])))); // pesce in 6 giorni, ne servono 3
+    const res = await chiama(conObbligo);
+    const dati = await res.json();
+    expect(res.status).toBe(200);
+    expect(crea).toHaveBeenCalledTimes(1);                                   // nessuna ripetizione per le sole frequenze
+    expect(crea.mock.calls[0][0].messages[0].content).toContain("Martedì, Giovedì, Sabato");
+    expect(giorniPesce(dati.piano)).toHaveLength(3);
     expect(dati.avvisi.some((a: { testo: string }) => a.testo.startsWith("Obbligatorio non rispettato"))).toBe(false);
+    expect(dati.avvisi.some((a: { gravita: string }) => a.gravita === "grave")).toBe(false);
+    expect(dati.avvisi.find((a: { testo: string }) => a.testo.startsWith("Obbligo rispettato"))).toMatchObject({ gravita: "info", testo: expect.stringContaining("esattamente 3 giorni") });
   });
 
-  it("frequenze tassative non rispettate dopo tutti i tentativi: restano segnalate come gravi", async () => {
-    crea.mockImplementation(async () => ok(JSON.stringify(piano))); // il pesce non compare mai
-    const dati = await (await chiama({ ...base, patologie: [], frequenze: [{ alimento: "pesce", volteSettimana: 3 }], frequenzeTassative: true })).json();
-    expect(crea.mock.calls.length).toBe(3);     // al massimo 3 tentativi
-    expect(dati.avvisi.find((a: { testo: string }) => a.testo.startsWith("Obbligatorio non rispettato"))).toMatchObject({ gravita: "grave" });
+  it("frequenze tassative: se l'IA non mette mai l'alimento, il sistema lo mette nei giorni giusti", async () => {
+    crea.mockImplementation(async () => ok(JSON.stringify(bilanciato([]))));
+    const dati = await (await chiama(conObbligo)).json();
+    expect(giorniPesce(dati.piano)).toEqual([1, 3, 5]);
+    expect(dati.spesa.some((v: { nome: string }) => v.nome === "pesce")).toBe(true);   // anche nella lista della spesa
+  });
+
+  it("frequenze tassative già rispettate dall'IA: il piano non viene toccato", async () => {
+    const dalLIA = bilanciato([0, 2, 4]);
+    crea.mockImplementation(async () => ok(JSON.stringify(dalLIA)));
+    const dati = await (await chiama(conObbligo)).json();
+    expect(dati.piano).toEqual(dalLIA);
+    expect(dati.avvisi.some((a: { testo: string }) => a.testo.startsWith("Obbligo"))).toBe(false);
+  });
+
+  it("senza l'obbligo il piano dell'IA resta com'è e la frequenza è solo un'informazione", async () => {
+    const dalLIA = bilanciato([0, 1, 2, 3, 4, 5]);
+    crea.mockImplementation(async () => ok(JSON.stringify(dalLIA)));
+    const dati = await (await chiama({ ...conObbligo, frequenzeTassative: undefined })).json();
+    expect(dati.piano).toEqual(dalLIA);
+    expect(dati.avvisi.find((a: { testo: string }) => a.testo.includes("pesce"))).toMatchObject({ gravita: "info" });
+  });
+
+  it("obblighi in contraddizione: errore chiaro, nessun piano sbagliato", async () => {
+    crea.mockImplementation(async () => ok(JSON.stringify(bilanciato([0, 1]))));
+    const res = await chiama({ ...conObbligo, frequenze: [{ alimento: "pesce", volteSettimana: 3 }, { alimento: "pesce", volteSettimana: 0 }] });
+    expect(res.status).toBe(422);
+    expect((await res.json()).errore).toMatch(/in contraddizione/);
+  });
+
+  it("gli altri problemi continuano a far ripetere l'IA, anche con l'obbligo", async () => {
+    // piano sbilanciato (grassi troppo alti) E con pesce sbagliato
+    const sbilanciato = bilanciato([0, 1, 2, 3, 4, 5]);
+    sbilanciato.giorni.forEach((g) => g.pasti.forEach((p) => { p.grassi = 60; p.kcal = 4 * 41 + 4 * 115 + 9 * 60; }));
+    crea.mockImplementation(async () => ok(JSON.stringify(sbilanciato)));
+    const dati = await (await chiama(conObbligo)).json();
+    expect(crea.mock.calls.length).toBeGreaterThan(1);
+    expect(giorniPesce(dati.piano)).toHaveLength(3);                         // e comunque l'obbligo regge
   });
 
   it("senza l'obbligo, la frequenza non fa ripetere la richiesta all'IA", async () => {
@@ -192,6 +238,54 @@ describe("API estrai", () => {
     const dati = await res.json();
     expect(dati.ingredienti).toEqual(["uova 2 pz"]);
     expect(modelliUsati()).toEqual(["claude-haiku-5-5"]);
+  });
+});
+
+describe("API sostituisci con frequenze obbligatorie", () => {
+  const conPesceCena = (giorniPesce: number[]) => ({
+    giorni: GIORNI.map((nome, i) => ({ nome, pasti: ["colazione", "pranzo", "cena"].map((tipo) => ({
+      ...pasto(tipo), ingredienti: tipo === "cena" && giorniPesce.includes(i) ? [{ nome: "branzino", grammi: 200, categoria: "pesce" }] : [{ nome: "riso", grammi: 80 }] })) })),
+  });
+  const richiesta = { profilo, alimentazione: "mediterranea", frequenze: [{ alimento: "pesce", volteSettimana: 3 }], frequenzeTassative: true };
+  const chiamaS = (c: object) => SOSTITUISCI(new Request("http://x", { method: "POST", headers: { "x-chiave-ia": "sk-x" }, body: JSON.stringify(c) }));
+  const senzaPesce = { ...pasto("cena"), nome: "Pollo" }, conPesce = { ...pasto("cena"), nome: "Salmone", ingredienti: [{ nome: "salmone", grammi: 200, categoria: "pesce" }] };
+  const prompts = () => crea.mock.calls.map((c) => c[0].messages[0].content as string);
+
+  it("se il nuovo pasto toglierebbe il pesce da un giorno obbligato, si chiede di nuovo con il vincolo", async () => {
+    let n = 0;
+    crea.mockImplementation(async () => ok(JSON.stringify(++n === 1 ? senzaPesce : conPesce)));
+    const res = await chiamaS({ richiesta, piano: conPesceCena([1, 3, 5]), giorno: 1, pasto: 2 }); // la cena di martedì ha il pesce
+    const dati = await res.json();
+    expect(res.status).toBe(200);
+    expect(dati.piano.giorni[1].pasti[2].nome).toBe("Salmone");
+    expect(prompts()).toHaveLength(2);
+    expect(prompts()[0]).toContain('DEVE contenere "pesce"');                // il vincolo è già nella prima richiesta
+    expect(dati.consumo).toEqual({ input: 2000, output: 400 });              // i token di entrambe le chiamate
+  });
+  it("se un pasto senza pesce non deve ricevere pesce in un giorno che non lo prevede, lo dice all'IA", async () => {
+    crea.mockImplementation(async () => ok(JSON.stringify(senzaPesce)));
+    await chiamaS({ richiesta, piano: conPesceCena([1, 3, 5]), giorno: 0, pasto: 2 });
+    expect(prompts()[0]).toContain('NON deve contenere "pesce"');
+  });
+  it("dopo 3 tentativi che rompono l'obbligo: nessuna sostituzione, errore chiaro", async () => {
+    crea.mockImplementation(async () => ok(JSON.stringify(senzaPesce)));
+    const res = await chiamaS({ richiesta, piano: conPesceCena([1, 3, 5]), giorno: 1, pasto: 2 });
+    expect(res.status).toBe(409);
+    expect((await res.json()).errore).toMatch(/rispetti le frequenze obbligatorie/);
+    expect(crea).toHaveBeenCalledTimes(3);
+  });
+  it("senza l'obbligo si accetta subito, e senza vincoli nella richiesta", async () => {
+    crea.mockImplementation(async () => ok(JSON.stringify(senzaPesce)));
+    const res = await chiamaS({ richiesta: { ...richiesta, frequenzeTassative: undefined }, piano: conPesceCena([1, 3, 5]), giorno: 1, pasto: 2 });
+    expect(res.status).toBe(200);
+    expect(crea).toHaveBeenCalledTimes(1);
+    expect(prompts()[0]).not.toContain("OBBLIGATORIE");
+  });
+  it("se il piano non rispettava già l'obbligo (per esempio dopo una modifica dell'utente) la sostituzione non resta bloccata", async () => {
+    crea.mockImplementation(async () => ok(JSON.stringify(senzaPesce)));
+    const res = await chiamaS({ richiesta, piano: conPesceCena([1]), giorno: 4, pasto: 2 }); // pesce in 1 solo giorno invece di 3
+    expect(res.status).toBe(200);
+    expect(crea).toHaveBeenCalledTimes(1);
   });
 });
 

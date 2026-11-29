@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { giorniAttesi, giorniDistribuiti } from "./frequenze";
+export { giorniAttesi };
 import { GIORNI_SETTIMANA, pastoSchema, pianoSchema, type Piano, type Richiesta } from "./schema";
 import { MAX_TOKEN, maxTokenPiano, modello, type Compito, type Consumo, type Scelte } from "./modelli";
 import { kcalPerPasto, type Macro } from "./nutrition";
@@ -29,9 +31,6 @@ Non sostituisci medico o dietista. Rispondi SOLO con JSON valido e compatto (una
 "kcal":0,"proteine":0,"carboidrati":0,"grassi":0,"minuti":0,"costoEuro":0,"procedimento":"..."}]}]}
 "categoria" è il gruppo alimentare generico in minuscolo (pesce, carne, legumi, uova, latticini, cereali, verdura, frutta, frutta secca, olio...). Proteine, carboidrati e grassi sono in grammi per pasto. I numeri devono tornare: kcal = 4*proteine + 4*carboidrati + 9*grassi.`;
 
-/** In quanti giorni del piano deve comparire un alimento richiesto N volte a settimana (mai più dei giorni del piano). */
-export const giorniAttesi = (volteSettimana: number, giorni: number): number => Math.min(giorni, Math.round((volteSettimana * giorni) / 7));
-
 export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPrecedenti: Avviso[] = []): string {
   const righe = [
     `Alimentazione: ${r.alimentazione}. ${REGOLE_ALIMENTAZIONE[r.alimentazione]}`,
@@ -49,7 +48,8 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
       const n = giorniAttesi(f.volteSettimana, r.giorni);
       return n === 0
         ? `OBBLIGATORIO: "${f.alimento}" NON deve comparire mai nel piano (condizione non negoziabile).`
-        : `OBBLIGATORIO: "${f.alimento}" deve comparire in esattamente ${n} ${n === 1 ? "giorno" : "giorni"} su ${r.giorni} del piano, né di più né di meno (condizione non negoziabile).`;
+        : `OBBLIGATORIO: "${f.alimento}" deve comparire in esattamente ${n} ${n === 1 ? "giorno" : "giorni"} su ${r.giorni} del piano, né di più né di meno: ` +
+          `${giorniDistribuiti(n, r.giorni).map((i) => GIORNI_SETTIMANA[i]).join(", ")} (in almeno un pasto del giorno) e in nessun altro giorno (condizione non negoziabile).`;
     }),
     avvisiPrecedenti.length
       ? `Il piano precedente aveva questi problemi, correggili:\n- ${avvisiPrecedenti.map((a) => a.testo).join("\n- ")}`
@@ -106,12 +106,13 @@ export function estraiPasto(testo: string): Pasto {
 
 /** Chiede un solo pasto alternativo, con calorie e macro simili. */
 export async function sostituisciPasto(
-  r: Richiesta, obiettivo: Macro, vecchio: Pasto, giorno: string, apiKey = "", scelte: Scelte = {},
+  r: Richiesta, obiettivo: Macro, vecchio: Pasto, giorno: string, apiKey = "", scelte: Scelte = {}, vincoli = "",
 ): Promise<{ pasto: Pasto; uso: Consumo }> {
   const utente = costruisciRichiesta(r, obiettivo) +
     `\n\nSostituisci SOLO il pasto "${vecchio.nome}" (${vecchio.tipo}, ${giorno}): ${vecchio.kcal} kcal, ` +
     `P ${vecchio.proteine} g, C ${vecchio.carboidrati} g, G ${vecchio.grassi} g. ` +
     `Proponi un piatto diverso, con valori simili e gli stessi vincoli. ` +
+    (vincoli ? `${vincoli} ` : "") +
     `Rispondi con UN SOLO oggetto JSON di pasto (non il piano intero), con "tipo": "${vecchio.tipo}".`;
   const { testo, uso } = await chiedi({ compito: "piano", sistema: ISTRUZIONI, utente, maxTokens: MAX_TOKEN.pasto, apiKey: risolviChiave(apiKey), scelte });
   try { return { pasto: estraiPasto(testo), uso }; }

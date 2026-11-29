@@ -27,6 +27,18 @@ describe("frequenze tassative", () => {
     expect(costruisciCorpo({ ...DATI_INIZIALI, frequenze: "", frequenzeTassative: true }).frequenzeTassative).toBeUndefined(); // niente da rispettare
     expect(richiestaSchema.safeParse(costruisciCorpo({ ...d, frequenzeTassative: true })).success).toBe(true);
   });
+  it("«pesce:0» significa mai: lo zero non viene scambiato per 1", () => {
+    const corpo = (frequenze: string) => costruisciCorpo({ ...DATI_INIZIALI, frequenze }).frequenze;
+    expect(corpo("pesce:0")).toEqual([{ alimento: "pesce", volteSettimana: 0 }]);
+    expect(corpo("pesce:0, legumi:4")).toEqual([{ alimento: "pesce", volteSettimana: 0 }, { alimento: "legumi", volteSettimana: 4 }]);
+    expect(corpo("pesce")).toEqual([{ alimento: "pesce", volteSettimana: 1 }]);       // senza numero: una volta
+    expect(corpo("pesce:")).toEqual([{ alimento: "pesce", volteSettimana: 1 }]);
+    expect(corpo("pesce:abc")).toEqual([{ alimento: "pesce", volteSettimana: 1 }]);
+    expect(corpo("pesce:-2")).toEqual([{ alimento: "pesce", volteSettimana: 1 }]);
+    expect(corpo("pesce:2.6")).toEqual([{ alimento: "pesce", volteSettimana: 3 }]);
+    expect(corpo("pesce:99")).toEqual([{ alimento: "pesce", volteSettimana: 21 }]);    // il massimo ammesso: niente errore inutile
+    expect(richiestaSchema.safeParse(costruisciCorpo({ ...DATI_INIZIALI, frequenze: "pesce:0, uova:99" })).success).toBe(true);
+  });
   it("di partenza non è spuntata, e non si condivide tra persone", () => {
     expect(DATI_INIZIALI.frequenzeTassative).toBe(false);
     const a = nuovoMembro("Anna"), b = nuovoMembro("Luca");
