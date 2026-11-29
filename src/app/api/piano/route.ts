@@ -6,6 +6,7 @@ import { obiettivoDa } from "@/lib/calcolo";
 import { ChiaveMancante, ChiaveNonValida, ErroreRisposta, RispostaTroncata, generaPiano, revisionePiano } from "@/lib/ia";
 import { casoComplesso, modello, scelteDaIntestazione, sommaConsumo, type Consumi, type Consumo } from "@/lib/modelli";
 import { listaSpesa } from "@/lib/spesa";
+import { rispettaFrequenze } from "@/lib/frequenze";
 
 const MAX_TENTATIVI = 3;
 export const NOTA = "Indicazioni generali, non sostituiscono il parere di medico o dietista.";
@@ -28,7 +29,9 @@ export async function POST(req: Request) {
     // Se ci sono squilibri, l'IA corregge il piano (massimo 3 tentativi in tutto).
     // Se una correzione fallisce, si tiene l'ultimo piano valido e si avvisa: i token spesi restano contati.
     let correzioneFallita = false;
-    for (let t = 1; t < MAX_TENTATIVI && avvisi.some((a) => a.gravita !== "info"); t++) {
+    // Le frequenze obbligatorie non fanno ripetere l'IA: le garantisce il sistema subito dopo, in modo certo.
+    const daCorreggere = () => avvisi.some((a) => a.gravita !== "info" && !a.testo.startsWith("Obbligatorio non rispettato"));
+    for (let t = 1; t < MAX_TENTATIVI && daCorreggere(); t++) {
       try {
         const nuovo = await generaPiano(r, obiettivo, avvisi, chiave, scelte);
         consumo = sommaConsumo(consumo, nuovo.uso);
@@ -44,6 +47,20 @@ export async function POST(req: Request) {
     }
     if (correzioneFallita)
       avvisi = [...avvisi, { gravita: "info", testo: "Non è stato possibile correggere il piano: sono rimasti gli avvisi qui sopra." }];
+
+    // Frequenze obbligatorie: il piano che consegniamo le rispetta sempre. Se l'IA non l'ha fatto, i pasti si riorganizzano.
+    if (r.frequenzeTassative && r.frequenze.length) {
+      const g = rispettaFrequenze(piano, r.frequenze, r.giorni);
+      if (!g.rispettato)
+        return NextResponse.json({
+          errore: "Non riesco a rispettare insieme le frequenze obbligatorie: controlla che non siano in contraddizione (per esempio lo stesso alimento sia in 3 giorni sia mai).",
+          consumo,
+        }, { status: 422 });
+      if (g.modificato) {
+        piano = g.piano;
+        avvisi = [...analizzaPiano(piano, r, obiettivo, limite), ...g.note.map((testo): Avviso => ({ gravita: "info", testo }))];
+      }
+    }
 
     // Revisione con il modello più accurato, solo per i casi complessi.
     let revisione = false;

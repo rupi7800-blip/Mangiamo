@@ -7,6 +7,8 @@ import { ChiaveMancante, ChiaveNonValida, ErroreRisposta, RispostaTroncata, sost
 import Anthropic from "@anthropic-ai/sdk";
 import { modello, scelteDaIntestazione } from "@/lib/modelli";
 import { listaSpesa, sostituisciPastoNelPiano } from "@/lib/spesa";
+import { frequenzeRispettate, giorniAttesi, pastoHa } from "@/lib/frequenze";
+import { sommaConsumo, type Consumo } from "@/lib/modelli";
 
 const corpoSchema = z.object({
   richiesta: richiestaSchema, piano: pianoSchema,
@@ -24,8 +26,26 @@ export async function POST(req: Request) {
   const scelte = scelteDaIntestazione(req.headers.get("x-modelli"));
 
   try {
-    const { pasto: nuovo, uso } = await sostituisciPasto(r, obiettivo, vecchio, piano.giorni[giorno].nome, chiave ?? "", scelte);
-    const aggiornato = sostituisciPastoNelPiano(piano, giorno, pasto, nuovo);
+    // Con frequenze obbligatorie il nuovo pasto deve mantenerle: se non lo fa si chiede di nuovo (massimo 3 volte in tutto).
+    const obbligo = r.frequenzeTassative === true && r.frequenze.length > 0;
+    const vincoli = obbligo
+      ? "Frequenze OBBLIGATORIE, il nuovo pasto deve rispettarle: " + r.frequenze.map((f) => {
+          const c = f.alimento.trim().toLowerCase();
+          return giorniAttesi(f.volteSettimana, r.giorni) === 0 || !pastoHa(vecchio, c) ? `NON deve contenere "${f.alimento}"` : `DEVE contenere "${f.alimento}"`;
+        }).join("; ") + "."
+      : "";
+    let uso: Consumo = { input: 0, output: 0 }, nuovo: Awaited<ReturnType<typeof sostituisciPasto>>["pasto"] | null = null;
+    let aggiornato = piano;
+    for (let t = 0; t < 3 && !nuovo; t++) {
+      const x = await sostituisciPasto(r, obiettivo, vecchio, piano.giorni[giorno].nome, chiave ?? "", scelte, vincoli);
+      uso = sommaConsumo(uso, x.uso);
+      const prova = sostituisciPastoNelPiano(piano, giorno, pasto, x.pasto);
+      // Si accetta se l'obbligo regge; o se il piano non lo rispettava già prima (per esempio per una modifica dell'utente).
+      const regge = !obbligo || frequenzeRispettate(prova, r.frequenze, r.giorni) || !frequenzeRispettate(piano, r.frequenze, r.giorni);
+      if (regge) { nuovo = x.pasto; aggiornato = prova; }
+    }
+    if (!nuovo)
+      return NextResponse.json({ errore: "Non trovo un pasto alternativo che rispetti le frequenze obbligatorie: riprova o modificalo tu.", consumo: uso }, { status: 409 });
     return NextResponse.json({
       piano: aggiornato, avvisi: analizzaPiano(aggiornato, r, obiettivo, limite),
       spesa: listaSpesa(aggiornato, r.ingredienti), consumo: uso, consumi: { piano: { ...uso, modello: modello("piano", process.env, scelte) } },

@@ -61,7 +61,9 @@ export const budgetDi = (d: Dati): number | undefined => num(d.budget);
 export function costruisciCorpo(d: Dati) {
   const frequenze = lista(d.frequenze).map((s) => {
     const [alimento, volte] = s.split(":");
-    return { alimento: alimento.trim(), volteSettimana: Number(volte) || 1 };
+    const n = volte === undefined || volte.trim() === "" ? NaN : Math.round(Number(volte.replace(",", ".")));
+    // Senza numero vale 1. Lo zero è uno zero: «pesce:0» significa mai. Più di 21 non ha senso (il massimo ammesso).
+    return { alimento: alimento.trim(), volteSettimana: Number.isFinite(n) && n >= 0 ? Math.min(21, n) : 1 };
   });
   const pasti = TIPI_PASTO.filter((t) => d.pasti.includes(t));
   const riparto = ripartoValido(d.riparto, pasti);
