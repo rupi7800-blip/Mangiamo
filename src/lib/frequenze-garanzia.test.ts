@@ -224,6 +224,16 @@ describe("rispettare le frequenze senza alterare i piatti", () => {
       expect(fuori.map((m) => m.tipo)).toEqual(["colazione"]);
     });
   });
+  it("alimenti obbligatori dello stesso gruppo (pollo e manzo: carne; ceci e lenticchie: legumi) vanno in giorni diversi", () => {
+    const p = piano(sette(() => PESCE), sette(() => RISO));
+    const piatto = (tipo: string, c: string, cat: string) => pasto(tipo, `${c} con patate e zucchine`, [{ nome: c, categoria: cat }, { nome: "patate", categoria: "tuberi" }, { nome: "zucchine", categoria: "verdura" }]);
+    const cand = (tipo: string, alimento: string) => [["pollo", "carne"], ["manzo", "carne"], ["ceci", "legumi"], ["lenticchie", "legumi"]].filter(([c]) => !alimento || c === alimento).map(([c, cat]) => piatto(tipo, c, cat));
+    const e = rispettaFrequenze(p, [f("pollo", 2), f("manzo", 2), f("ceci", 2), f("lenticchie", 2)], 7, { candidati: cand });
+    expect(e.rispettato).toBe(true);
+    const comuni = (a: string, b: string) => giorniCon(e.piano, a).filter((d) => giorniCon(e.piano, b).includes(d));
+    expect(comuni("pollo", "manzo")).toEqual([]);
+    expect(comuni("ceci", "lenticchie")).toEqual([]);
+  });
   it("più frequenze insieme: nessuna mossa ne rompe un'altra", () => {
     const p = piano(sette((i) => (i % 2 ? PESCE : LEGUMI)), sette((i) => (i % 3 === 0 ? CARNE : RISO)));
     const fr = [f("pesce", 3), f("ceci", 3), f("pollo", 3)];

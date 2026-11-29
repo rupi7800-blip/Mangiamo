@@ -1,5 +1,5 @@
 import type { Piano } from "./schema";
-import { alimentiInComune } from "./qualita";
+import { alimentiInComune, gruppoDiNome, PAROLE_FORMAGGI } from "./qualita";
 
 /**
  * Frequenze obbligatorie: un alimento deve comparire in esattamente N giorni del piano.
@@ -20,7 +20,7 @@ export const giorniDistribuiti = (k: number, n: number): number[] =>
   k <= 0 || n <= 0 ? [] : Array.from({ length: Math.min(k, n) }, (_, i) => Math.floor(((i + 0.5) * n) / Math.min(k, n)));
 
 const testoIngrediente = (i: { nome: string; categoria?: string }) => `${i.nome} ${i.categoria ?? ""}`.toLowerCase();
-const FORMAGGI = ["formagg", "mozzarella", "ricotta", "feta", "parmigian", "grana", "pecorino", "scamorza", "provola", "stracchino", "burrata", "gorgonzola", "asiago", "caprino", "mascarpone", "emmental", "fontina", "taleggio", "fiocchi di latte", "primosale", "halloumi", "cottage"];
+const FORMAGGI = PAROLE_FORMAGGI;
 /** Parole da cercare per un alimento richiesto: i nomi generici (formaggi, uovo…) comprendono i prodotti veri. */
 const termini = (chiave: string): string[] => {
   if (chiave === "formaggi" || chiave === "formaggio") return FORMAGGI;
@@ -93,7 +93,11 @@ function regole(piano: Piano, frequenze: Frequenza[], giorni: number): Regola[] 
     .map((f) => ({ ...f, k: Math.min(giorniAttesi(f.volte, giorni), n), S: giorniCon(piano, f.chiave) }));
   const carico = new Array<number>(n).fill(0);
   const scelti = new Map<number, number[]>();
-  const fissa = (f: (typeof elenco)[number], T: number[]) => { scelti.set(f.indice, T); T.forEach((d) => { carico[d]++; }); };
+  // alimenti dello stesso gruppo (pollo e manzo: carne; ceci e lenticchie: legumi) non vanno nello stesso giorno, se si può evitare
+  const gruppoDi = (f: (typeof elenco)[number]) => gruppoDiNome(f.chiave);
+  const gruppiNelGiorno: string[][] = Array.from({ length: n }, () => []);
+  const conflitto = (f: (typeof elenco)[number], d: number) => { const g = gruppoDi(f); return g !== null && gruppiNelGiorno[d].includes(g); };
+  const fissa = (f: (typeof elenco)[number], T: number[]) => { scelti.set(f.indice, T); T.forEach((d) => { carico[d]++; const g = gruppoDi(f); if (g) gruppiNelGiorno[d].push(g); }); };
   // sceglie k giorni tra quelli ammessi: i meno carichi, tenendo se possibile i giorni già buoni e ben distanziati
   const greedy = (f: (typeof elenco)[number], partenza: number[], ammessi: number[], base: number[]) => {
     const T = [...partenza];
@@ -102,7 +106,7 @@ function regole(piano: Piano, frequenze: Frequenza[], giorni: number): Regola[] 
       for (const d of ammessi) {
         if (T.includes(d)) continue;
         const dist = T.length ? Math.min(...T.map((t) => Math.abs(t - d))) : 0;
-        const p = -1000 * carico[d] + dist + (base.includes(d) ? 0.5 : 0) + (f.S.includes(d) ? 0.25 : 0);
+        const p = -2000 * Number(conflitto(f, d)) - 1000 * carico[d] + dist + (base.includes(d) ? 0.5 : 0) + (f.S.includes(d) ? 0.25 : 0);
         if (p > punteggio) { punteggio = p; migliore = d; }
       }
       T.push(migliore);
@@ -112,11 +116,11 @@ function regole(piano: Piano, frequenze: Frequenza[], giorni: number): Regola[] 
   const tutti = Array.from({ length: n }, (_, d) => d);
   for (const f of elenco.filter((x) => x.S.length >= x.k)) {
     const base = giorniTarget(f.S, f.k, n);
-    fissa(f, base.some((d) => carico[d] >= capienza[d]) ? greedy(f, [], f.S, base) : base);
+    fissa(f, base.some((d) => carico[d] >= capienza[d] || conflitto(f, d)) ? greedy(f, [], f.S, base) : base);
   }
   for (const f of elenco.filter((x) => x.S.length < x.k)) {
     const base = giorniTarget(f.S, f.k, n);
-    fissa(f, base.every((d) => carico[d] === 0 || f.S.includes(d)) ? base : greedy(f, f.S, tutti, base));
+    fissa(f, base.every((d) => (carico[d] === 0 || f.S.includes(d)) && !conflitto(f, d)) ? base : greedy(f, f.S, tutti, base));
   }
   return elenco.sort((x, y) => x.indice - y.indice).map((f) => ({ alimento: f.alimento, chiave: f.chiave, k: f.k, target: new Set(scelti.get(f.indice) ?? []) }));
 }

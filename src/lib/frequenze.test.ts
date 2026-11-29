@@ -11,7 +11,7 @@ const richiesta = (extra: object = {}) => richiestaSchema.parse({ profilo, alime
 const piano = (giorni: number, conPesce: number) => ({
   giorni: GIORNI_SETTIMANA.slice(0, giorni).map((nome, i) => ({
     nome, pasti: ["colazione", "pranzo", "cena"].map((tipo) => ({
-      tipo, nome: "x", ingredienti: tipo === "cena" && i < conPesce ? [{ nome: "branzino", grammi: 200, categoria: "pesce" }] : [{ nome: "riso", grammi: 80 }],
+      tipo, nome: "x", ingredienti: tipo === "cena" && i < conPesce ? [{ nome: "branzino", grammi: 200, categoria: "pesce" }] : [{ nome: tipo === "pranzo" ? "riso" : tipo === "cena" ? "mela" : "avena", grammi: 80 }],
       kcal: 920, proteine: 40, carboidrati: 100, grassi: 40, minuti: 20, costoEuro: 3, procedimento: "",
     })),
   })),
