@@ -156,44 +156,8 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
       <div class="costo" id="costoS" hidden></div>
       <h4 id="titvoci" style="margin:0 0 4px"></h4>
       <ul id="elenco"></ul>
-      <div id="spesa-prodotti"></div>
-      <div class="riga" style="margin-top:12px"><button type="button" class="sec" id="copia">Copia</button><button type="button" class="sec" id="presi" hidden>Togli i prodotti già presi</button><button type="button" class="sec" id="stampa">Stampa</button></div>
+      <div class="riga" style="margin-top:12px"><button type="button" class="sec" id="copia">Copia</button><button type="button" class="sec" id="stampa">Stampa</button></div>
     </div>
-    <div class="scheda" id="espo">
-      <b>Esporta</b>
-      <label for="espo-p" id="espo-pl" hidden>Per chi<select id="espo-p"></select></label>
-      <label for="espo-a">Cosa vuoi esportare<select id="espo-a"></select></label>
-      <div class="riga" id="espo-b"></div>
-      <p class="mu" id="espo-m" role="status"></p>
-    </div>
-    <p class="nota">Indicazioni generali, non sostituiscono il parere di medico o dietista.</p>
-  </section>
-  </div>
-
-  <div class="sez" data-sez="pasti" role="tabpanel" hidden>
-    <fieldset><legend>Pasti</legend>
-      <div class="riga" id="pasti">
-        <label class="sp"><input type="checkbox" value="colazione" checked>colazione</label>
-        <label class="sp"><input type="checkbox" value="spuntino">spuntino</label>
-        <label class="sp"><input type="checkbox" value="pranzo" checked>pranzo</label>
-        <label class="sp"><input type="checkbox" value="merenda">merenda</label>
-        <label class="sp"><input type="checkbox" value="cena" checked>cena</label>
-      </div>
-      <div class="scheda" id="rip"></div>
-      <div class="riga">
-        <label for="gg">Giorni del piano
-          <select id="gg"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option value="7">7 (settimana intera)</option></select>
-        </label>
-        <label for="min">Minuti per pasto<input id="min" type="number" inputmode="numeric"></label>
-        <label for="bud">Budget settimanale (€)<input id="bud" type="number" inputmode="numeric"></label>
-      </div>
-      <p class="mu">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
-      <label for="ing">Ingredienti disponibili (separati da virgola)<input id="ing" autocomplete="off"></label>
-      <label for="fre">Quante volte a settimana, formato alimento:volte (es. pesce:3, legumi:4)<input id="fre" autocomplete="off"></label>
-      <label class="sp" for="fre-t"><input type="checkbox" id="fre-t">Tassativo: le frequenze indicate devono essere rispettate</label>
-      <p class="mu">Qui servono ai controlli e alla lista della spesa (gli ingredienti in casa non vanno comprati). Nell'app vera li usa anche l'IA per scegliere i piatti.</p>
-    </fieldset>
-    <div id="az-pasti"></div>
   </div>
 
   <div class="sez" data-sez="prodotti" role="tabpanel" hidden>
@@ -300,11 +264,44 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
   </div>
 
   <div class="sez" data-sez="impostazioni" role="tabpanel" hidden>
+    <fieldset id="espo"><legend>Esporta</legend>
+            <label for="espo-p" id="espo-pl" hidden>Per chi<select id="espo-p"></select></label>
+      <label for="espo-a">Cosa vuoi esportare<select id="espo-a"></select></label>
+      <div class="riga" id="espo-b"></div>
+      <p class="mu" id="espo-m" role="status"></p>
+    </fieldset>
+    <p class="nota">Indicazioni generali, non sostituiscono il parere di medico o dietista.</p>
+  </section>
+  </div>
+
+  <div class="sez" data-sez="pasti" role="tabpanel" hidden>
+    <div id="az-pasti"></div>
+    <fieldset><legend>Pasti</legend>
+      <div class="riga" id="pasti">
+        <label class="sp"><input type="checkbox" value="colazione" checked>colazione</label>
+        <label class="sp"><input type="checkbox" value="spuntino">spuntino</label>
+        <label class="sp"><input type="checkbox" value="pranzo" checked>pranzo</label>
+        <label class="sp"><input type="checkbox" value="merenda">merenda</label>
+        <label class="sp"><input type="checkbox" value="cena" checked>cena</label>
+      </fieldset>
+      <div class="scheda" id="rip"></div>
+      <div class="riga">
+        <label for="gg">Giorni del piano
+          <select id="gg"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option value="7">7 (settimana intera)</option></select>
+        </label>
+        <label for="min">Minuti per pasto<input id="min" type="number" inputmode="numeric"></label>
+        <label for="bud">Budget settimanale (€)<input id="bud" type="number" inputmode="numeric"></label>
+      </fieldset>
+      <p class="mu">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
+      <label for="ing">Ingredienti disponibili (separati da virgola)<input id="ing" autocomplete="off"></label>
+      <label for="fre">Quante volte a settimana, formato alimento:volte (es. pesce:3, legumi:4)<input id="fre" autocomplete="off"></label>
+      <label class="sp" for="fre-t"><input type="checkbox" id="fre-t">Tassativo: le frequenze indicate devono essere rispettate</label>
+      <p class="mu">Qui servono ai controlli e alla lista della spesa (gli ingredienti in casa non vanno comprati). Nell'app vera li usa anche l'IA per scegliere i piatti.</p>
+    </fieldset>
     <fieldset><legend>Impostazioni</legend>
       <p class="mu"><b>Dove sono i dati.</b> Restano su questo dispositivo, cifrati. Si cancellano solo se lo decidi tu.</p>
       <p class="mu"><b>Sicurezza.</b> La chiave IA non lascia questo dispositivo e non viene mai salvata sul server.</p>
       <p class="mu"><b>File caricati.</b> Nell'app vera Excel, Word, testo, PDF, JSON, Markdown e PNG li legge l'IA con la tua chiave e non vengono salvati: resta solo ciò che ne ricava.</p>
-      <p class="mu"><b>Esportazione.</b> I file del piano e della lista della spesa si scaricano dalla sezione «Alimentazione», sotto il piano.</p>
       <p class="nota">Indicazioni generali, non sostituiscono il parere di medico o dietista.</p>
     </fieldset>
   </div>
@@ -893,7 +890,6 @@ function mostra(){
   $("#noprod").hidden=prodotti.length>0;
   $("#prodotti").innerHTML=prodotti.map(({q,di})=>`<li class="${q.preso?"fatto":""}"><label><input type="checkbox" data-pp="${esc(q.id)}" data-di="${di}" ${q.preso?"checked":""}><span>${esc(descrivi(q))}${vista==="famiglia"&&MEMBRI.length>1?" <em>("+esc(MEMBRI[di].nome)+")</em>":""}</span></label><button type="button" class="sec pic" data-togli="${esc(q.id)}" data-di="${di}" aria-label="Togli ${esc(q.nome)}">Togli</button></li>`).join("");
   $("#pa").textContent=vista==="famiglia"?"Aggiungi a "+destP().nome:"Aggiungi";
-  $("#presi").hidden=!prodotti.some(x=>x.q.preso);
   window._prodotti=prodotti.map(x=>x.q);
   window._prodottiEsp=prodotti.map(({q,di})=>({testo:descrivi(q),preso:!!q.preso,...(vista==="famiglia"&&MEMBRI.length>1?{di:MEMBRI[di].nome}:{})}));
   const csp=vista==="famiglia"?(fam.length?htmlCostoFamiglia(fam):""):(ha?htmlCostoPersona(costoDi(m)):"");
@@ -936,7 +932,6 @@ $("#prodotti").addEventListener("change",e=>{
   const c=e.target.closest("[data-pp]"); if(!c)return;
   const m=MEMBRI[+c.dataset.di]; m.d.prodotti=m.d.prodotti.map(q=>q.id===c.dataset.pp?{...q,preso:c.checked||undefined}:q); salvaFam(); mostra();
 });
-$("#presi").onclick=()=>{(vista==="famiglia"?nucleoM():[MEMBRI[att]]).forEach(m=>{m.d.prodotti=m.d.prodotti.filter(q=>!q.preso)});salvaFam();mostra()};
 $("#stampa").onclick=()=>{try{window.print()}catch(e){}};
 /* ---------- Modifica e aggiunta dei pasti da parte dell'utente (stesso codice dell'app: src/lib/pasto-utente.ts) ---------- */
 const M=window.Mangiamo;
@@ -1143,7 +1138,7 @@ $("#piano").addEventListener("click",e=>{
 $("#t1").onclick=()=>{vista="piano";mostra()}; $("#t2").onclick=()=>{vista="spesa";mostra()}; $("#t3").onclick=()=>{vista="famiglia";mostra()};
 $("#elenco").addEventListener("change",e=>e.target.closest("li").classList.toggle("fatto",e.target.checked));
 $("#copia").onclick=async()=>{
-  const t=[...window._voci.filter(v=>!v.c).map(v=>`${v.n}: ${v.q} g`),...window._prodotti.filter(q=>!q.preso).map(descrivi),...(window._totale?["Totale stimato: "+window._totale]:[])].join("\n");
+  const t=[...window._voci.filter(v=>!v.c).map(v=>`${v.n}: ${v.q} g`),...(window._totale?["Totale stimato: "+window._totale]:[])].join("\n");
   try{await navigator.clipboard.writeText(t);$("#copia").textContent="Copiato"}catch(x){$("#copia").textContent="Seleziona e copia a mano"}
 };
 
@@ -1160,11 +1155,10 @@ function mostraSezione(id){
   montaProdotti(); chips();
   const b=$("#bs-"+id); if(b&&b.scrollIntoView)b.scrollIntoView({inline:"center",block:"nearest"});
 }
-/** I prodotti stanno in «I tuoi prodotti» e, con la lista della spesa aperta, anche sotto di essa (come nell'app). */
+/** I prodotti stanno solo in «I tuoi prodotti». */
 function montaProdotti(){
   const blocco=$("#prodotti-blocco"); if(!blocco)return;
-  const inSpesa=sezioneAtt==="alimentazione"&&vista!=="piano"&&!$("#ris").hidden, dove=inSpesa?$("#spesa-prodotti"):$("#sez-prodotti-corpo");
-  if(blocco.parentNode!==dove)dove.appendChild(blocco);
+  const dove=$("#sez-prodotti-corpo"); if(blocco.parentNode!==dove)dove.appendChild(blocco);
 }
 $("#barra").addEventListener("click",e=>{const b=e.target.closest("[data-sez]");if(b){mostraSezione(b.dataset.sez);window.scrollTo(0,0)}});
 $("#barra").addEventListener("keydown",e=>{const i=SEZIONI.findIndex(x=>x[0]===sezioneAtt),d=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0;if(!d)return;e.preventDefault();const n=SEZIONI[(i+d+SEZIONI.length)%SEZIONI.length][0];mostraSezione(n);$("#bs-"+n).focus()});

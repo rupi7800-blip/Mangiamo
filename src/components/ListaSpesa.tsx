@@ -12,10 +12,12 @@ export type PersonaProdotti = { id: string; nome: string; prodotti: ProdottoSpes
  * Lista della spesa: ingredienti del piano (se c'è) più i prodotti aggiunti a mano.
  * Con `famiglia` mostra i prodotti di tutti; si aggiunge sempre alla persona attiva.
  */
-export default function ListaSpesa({ voci, titoloVoci, costo, totaleTesto, persone, attivoId, famiglia, cambia, presi, setPresi }: {
+export default function ListaSpesa({ voci, titoloVoci, costo, totaleTesto, persone, attivoId, famiglia, cambia, presi, setPresi, senzaProdotti }: {
   voci: VoceSpesa[]; titoloVoci: string; costo?: ReactNode; totaleTesto?: string; persone: PersonaProdotti[]; attivoId: string; famiglia: boolean;
   cambia: (personaId: string, prodotti: ProdottoSpesa[]) => void;
   presi: string[]; setPresi: (v: string[]) => void;
+  /** Mostra solo gli ingredienti del piano: i prodotti dell'utente stanno solo nella sezione «I tuoi prodotti». */
+  senzaProdotti?: boolean;
 }) {
   const [nome, setNome] = useState("");
   const [quantita, setQuantita] = useState("");
@@ -24,7 +26,7 @@ export default function ListaSpesa({ voci, titoloVoci, costo, totaleTesto, perso
   const [copiato, setCopiato] = useState(false);
 
   const visibili = famiglia ? persone : persone.filter((p) => p.id === attivoId);
-  const tutti = visibili.flatMap((p) => p.prodotti.map((x) => ({ ...x, di: p })));
+  const tutti = senzaProdotti ? [] : visibili.flatMap((p) => p.prodotti.map((x) => ({ ...x, di: p })));
   const attivo = persone.find((p) => p.id === attivoId);
 
   function aggiungi(e: React.FormEvent) {
@@ -57,6 +59,7 @@ export default function ListaSpesa({ voci, titoloVoci, costo, totaleTesto, perso
         ))}</ul>
       </>)}
 
+      {!senzaProdotti && (<>
       <h4 style={{ margin: "12px 0 4px" }}>{famiglia ? "Prodotti aggiunti dalla famiglia" : "I tuoi prodotti"}</h4>
       {tutti.length === 0
         ? <p className="macro">Nessun prodotto aggiunto: scrivi qui sotto quello che ti serve (caffè, detersivo, latte 1,5 l…).</p>
@@ -84,6 +87,8 @@ export default function ListaSpesa({ voci, titoloVoci, costo, totaleTesto, perso
         </button>
       </form>
       {msg && <p className="avviso attenzione" role="alert">{msg}</p>}
+
+      </>)}
 
       <div className="riga" style={{ marginTop: 10 }}>
         <button type="button" className="sec" onClick={async () => {

@@ -472,10 +472,9 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
                 : (costoAttivo && <CostoSpesa r={costoAttivo} />)}
               totaleTesto={vistaAttiva === "famiglia" ? (conPiano.length > 0 ? formattaEuro(costoFamiglia.settimanale) : undefined) : (costoAttivo ? formattaEuro(costoAttivo.totale) : undefined)}
               persone={(vistaAttiva === "famiglia" ? nucleo : membri).map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
-              attivoId={vistaAttiva === "famiglia" && !nucleo.some((m) => m.id === attivo.id) ? nucleo[0]?.id ?? attivo.id : attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi}
+              attivoId={vistaAttiva === "famiglia" && !nucleo.some((m) => m.id === attivo.id) ? nucleo[0]?.id ?? attivo.id : attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi} senzaProdotti
             />
           )}
-          <Esporta nomeApp={NOME_APP} nomeAttivo={attivo.nome} singolo={esportaSingolo} famiglia={esportaFamiglia} preferisciFamiglia={nucleo.length > 1} />
           <p><i>Indicazioni generali, non sostituiscono il parere di medico o dietista.</i></p>
         </section>
       )}
@@ -625,14 +624,18 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       </>)}
 
       {sezione === "impostazioni" && (
+        <>
+        <fieldset><legend>Esporta</legend>
+          <Esporta nomeApp={NOME_APP} nomeAttivo={attivo.nome} singolo={esportaSingolo} famiglia={esportaFamiglia} preferisciFamiglia={nucleo.length > 1} />
+        </fieldset>
         <fieldset><legend>Impostazioni</legend>
           <p className="macro"><b>Dove sono i dati.</b> {archivio.condiviso ? "Sono condivisi con le persone della tua famiglia che hanno un accesso." : "Restano su questo dispositivo."} Si cancellano solo se lo decidi tu.</p>
           <p className="macro"><b>Sicurezza.</b> I dati personali e la chiave IA si conservano cifrati{inChiaro ? ", ma questo browser non permette di cifrare: restano in chiaro su questo dispositivo" : ""}. La chiave IA non viene mai salvata sul server né nel repository.</p>
           <p className="macro"><b>Memoria del browser.</b> {memoriaOk ? "Disponibile: piani, archivi e prodotti restano anche dopo la chiusura." : "Non disponibile (navigazione privata o dati bloccati): alla chiusura si perdono."}</p>
           <p className="macro"><b>File caricati.</b> Excel, Word, testo, PDF, JSON, Markdown e PNG vengono letti dall'IA con la tua chiave e non vengono salvati: resta solo ciò che ne ricava, che puoi rivedere e togliere nelle rispettive sezioni.</p>
-          <p className="macro"><b>Esportazione.</b> I file del piano e della lista della spesa si scaricano dalla sezione «Alimentazione», sotto il piano.</p>
           <p className="macro"><i>Indicazioni generali, non sostituiscono il parere di medico o dietista.</i></p>
         </fieldset>
+        </>
       )}
       </div>
     </main>
