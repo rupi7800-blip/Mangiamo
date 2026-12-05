@@ -5,6 +5,7 @@ vi.mock("@anthropic-ai/sdk", () => ({
   default: class { static AuthenticationError = class extends Error {}; messages = { create: crea }; },
 }));
 
+import { azzeraLimiti } from "@/lib/protezione";
 import { POST } from "@/app/api/piano/route";
 import { POST as ESTRAI } from "@/app/api/estrai/route";
 import { POST as SOSTITUISCI } from "@/app/api/sostituisci/route";
@@ -14,10 +15,11 @@ const GIORNI = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sa
 const piano = { giorni: GIORNI.map((nome) => ({ nome, pasti: [pasto("colazione"), pasto("pranzo"), pasto("cena")] })) };
 const ok = (testo: string) => ({ content: [{ type: "text", text: testo }], stop_reason: "end_turn", usage: { input_tokens: 1000, output_tokens: 200 } });
 const profilo = { sesso: "uomo", eta: 40, pesoKg: 80, altezzaCm: 180, attivita: "moderata", obiettivo: "mantenere" };
-const chiama = (corpo: object, chiave = "sk-x", modelli?: object) => POST(new Request("http://x/api/piano", { method: "POST", headers: { "x-chiave-ia": chiave, ...(modelli ? { "x-modelli": JSON.stringify(modelli) } : {}) }, body: JSON.stringify(corpo) }));
+const chiama = (corpo: object, chiave = "sk-x", modelli?: object) => POST(new Request("http://x/api/piano", { method: "POST", headers: { "content-type": "application/json", "x-chiave-ia": chiave, ...(modelli ? { "x-modelli": JSON.stringify(modelli) } : {}) }, body: JSON.stringify(corpo) }));
 const modelliUsati = () => crea.mock.calls.map((c) => c[0].model as string);
 
 beforeEach(() => {
+  azzeraLimiti();
   crea.mockReset();
   crea.mockImplementation(async (o: { model: string }) =>
     ok(o.model === "claude-opus-5-5" ? '{"problemi":["Sale elevato nel pranzo"]}' : JSON.stringify(piano)));
@@ -298,14 +300,14 @@ describe("API piano", () => {
 describe("API estrai", () => {
   it("rifiuta testi vuoti o troppo lunghi", async () => {
     for (const testo of ["", "a".repeat(501)]) {
-      const res = await ESTRAI(new Request("http://x", { method: "POST", headers: { "x-chiave-ia": "sk-x" }, body: JSON.stringify({ testo }) }));
+      const res = await ESTRAI(new Request("http://x", { method: "POST", headers: { "content-type": "application/json", "x-chiave-ia": "sk-x" }, body: JSON.stringify({ testo }) }));
       expect(res.status).toBe(400);
     }
     expect(crea).not.toHaveBeenCalled();
   });
   it("restituisce gli alimenti letti con il modello economico", async () => {
     crea.mockResolvedValue(ok('{"alimenti":[{"nome":"uova","quantita":2,"unita":"pz"}]}'));
-    const res = await ESTRAI(new Request("http://x", { method: "POST", headers: { "x-chiave-ia": "sk-x" }, body: JSON.stringify({ testo: "due uova" }) }));
+    const res = await ESTRAI(new Request("http://x", { method: "POST", headers: { "content-type": "application/json", "x-chiave-ia": "sk-x" }, body: JSON.stringify({ testo: "due uova" }) }));
     const dati = await res.json();
     expect(dati.ingredienti).toEqual(["uova 2 pz"]);
     expect(modelliUsati()).toEqual(["claude-haiku-5-5"]);
@@ -318,7 +320,7 @@ describe("API sostituisci con frequenze obbligatorie", () => {
       ...pasto(tipo), ingredienti: tipo === "cena" && giorniPesce.includes(i) ? [{ nome: "branzino", grammi: 200, categoria: "pesce" }] : [{ nome: "mela", grammi: 80 }] })) })),
   });
   const richiesta = { profilo, alimentazione: "mediterranea", frequenze: [{ alimento: "pesce", volteSettimana: 3 }], frequenzeTassative: true };
-  const chiamaS = (c: object) => SOSTITUISCI(new Request("http://x", { method: "POST", headers: { "x-chiave-ia": "sk-x" }, body: JSON.stringify(c) }));
+  const chiamaS = (c: object) => SOSTITUISCI(new Request("http://x", { method: "POST", headers: { "content-type": "application/json", "x-chiave-ia": "sk-x" }, body: JSON.stringify(c) }));
   const senzaPesce = { ...pasto("cena"), nome: "Pollo", ingredienti: [{ nome: "pollo", grammi: 150, categoria: "carne" }, { nome: "patate", grammi: 250, categoria: "tuberi" }] }, conPesce = { ...pasto("cena"), nome: "Salmone", ingredienti: [{ nome: "salmone", grammi: 200, categoria: "pesce" }] };
   const prompts = () => crea.mock.calls.map((c) => c[0].messages[0].content as string);
 
@@ -382,7 +384,7 @@ describe("API sostituisci", () => {
   const corpo = (extra = {}) => ({
     richiesta: { profilo, alimentazione: "mediterranea" }, piano, giorno: 0, pasto: 1, ...extra,
   });
-  const chiamaS = (c: object, chiave = "sk-x") => SOSTITUISCI(new Request("http://x", { method: "POST", headers: { "x-chiave-ia": chiave }, body: JSON.stringify(c) }));
+  const chiamaS = (c: object, chiave = "sk-x") => SOSTITUISCI(new Request("http://x", { method: "POST", headers: { "content-type": "application/json", "x-chiave-ia": chiave }, body: JSON.stringify(c) }));
 
   it("cambia un pasto con Sonnet e riporta i token", async () => {
     crea.mockResolvedValue(ok(JSON.stringify({ ...pasto("pranzo"), nome: "Altro piatto" })));

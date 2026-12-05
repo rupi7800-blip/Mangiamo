@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { leggiRichiesta } from "@/lib/protezione";
 import { z } from "zod";
 import { pianoSchema, richiestaSchema } from "@/lib/schema";
 import { analizzaPiano } from "@/lib/bilancio";
@@ -17,14 +18,16 @@ const corpoSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const parsed = corpoSchema.safeParse(await req.json().catch(() => null));
+  const letta = await leggiRichiesta(req);
+  if ("risposta" in letta) return letta.risposta;
+  const parsed = corpoSchema.safeParse(letta.corpo);
   if (!parsed.success) return NextResponse.json({ errore: "Dati non validi" }, { status: 400 });
   const { richiesta: r, piano, giorno, pasto } = parsed.data;
   const vecchio = piano.giorni[giorno]?.pasti[pasto];
   if (!vecchio) return NextResponse.json({ errore: "Pasto inesistente" }, { status: 400 });
   const { obiettivo, limite } = obiettivoDa(r);
   const chiave = req.headers.get("x-chiave-ia");
-  const scelte = scelteDaIntestazione(req.headers.get("x-modelli"));
+  const scelte = scelteDaIntestazione(chiave?.trim() ? req.headers.get("x-modelli") : null);
 
   try {
     // Con frequenze obbligatorie il nuovo pasto deve mantenerle: se non lo fa si chiede di nuovo (massimo 3 volte in tutto).

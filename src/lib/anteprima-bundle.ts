@@ -7,6 +7,7 @@ import { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, 
 import { descriviCosto, formattaEuro } from "./spesa";
 import { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi } from "./frequenze";
 import { alimentiRipetuti, pastiRipetuti } from "./qualita";
+import { leggiProtetto, scriviProtetto } from "./memoria";
 import { evitaPiattiRipetuti, separaRipetizioni } from "./ripetizioni";
 
 (globalThis as unknown as { Mangiamo: unknown }).Mangiamo = {
@@ -14,5 +15,6 @@ import { evitaPiattiRipetuti, separaRipetizioni } from "./ripetizioni";
   pasto: { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto },
   spesa: { descriviCosto, formattaEuro },
   frequenze: { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi },
+  memoria: { leggiProtetto, scriviProtetto },
   ripetizioni: { alimentiRipetuti, pastiRipetuti, separaRipetizioni, evitaPiattiRipetuti },
 };
