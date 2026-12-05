@@ -8,6 +8,8 @@ import { descriviCosto, formattaEuro } from "./spesa";
 import { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi } from "./frequenze";
 import { alimentiRipetuti, pastiRipetuti } from "./qualita";
 import { leggiProtetto, scriviProtetto } from "./memoria";
+import * as stagione from "./stagione";
+import * as alimenti from "./alimenti";
 import { evitaPiattiRipetuti, separaRipetizioni } from "./ripetizioni";
 
 (globalThis as unknown as { Mangiamo: unknown }).Mangiamo = {
@@ -16,5 +18,6 @@ import { evitaPiattiRipetuti, separaRipetizioni } from "./ripetizioni";
   spesa: { descriviCosto, formattaEuro },
   frequenze: { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi },
   memoria: { leggiProtetto, scriviProtetto },
+  stagione, alimenti,
   ripetizioni: { alimentiRipetuti, pastiRipetuti, separaRipetizioni, evitaPiattiRipetuti },
 };
