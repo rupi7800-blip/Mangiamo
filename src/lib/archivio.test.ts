@@ -65,23 +65,37 @@ describe("archivio online (cifrato end-to-end)", () => {
     expect(letta.dati.patologie).toEqual(["celiachia"]);
   });
 
-  it("con la chiave sbagliata, o con righe scambiate tra famiglie o persone, non si legge niente", async () => {
+  it("con la chiave sbagliata, o con righe scambiate tra famiglie o persone, non si legge niente (e si segnala)", async () => {
     const riga = await cifrata("a", "Anna");
-    await expect(archivioOnline(finto([riga]).db, "fam", altra).carica()).rejects.toThrow();
-    await expect(archivioOnline(finto([riga]).db, "altra-famiglia", chiave).carica()).rejects.toThrow();
-    await expect(archivioOnline(finto([{ ...riga, id: "b" }]).db, "fam", chiave).carica()).rejects.toThrow();
+    for (const [db, fam, k] of [[finto([riga]).db, "fam", altra], [finto([riga]).db, "altra-famiglia", chiave], [finto([{ ...riga, id: "b" }]).db, "fam", chiave]] as const) {
+      const arc = archivioOnline(db, fam, k);
+      expect(await arc.carica()).toEqual([]);
+      expect(arc.problemi?.().length).toBe(1);
+    }
   });
 
-  it("le righe vecchie, salvate in chiaro, si leggono e si rimettono subito cifrate", async () => {
-    const { db, log, inviate } = finto([{ id: "v", nome: "Vecchia", dati: { peso: "70", patologie: ["ipertensione"] }, esito: null }]);
+  it("una riga in chiaro NON viene accettata né rimessa cifrata: si segnala e si salta", async () => {
+    // chi ha solo il codice di invito (o il database) prova a falsificare un dato di salute scrivendo una riga in chiaro
+    const { db, log } = finto([{ id: "f", nome: "Bimbo", dati: { peso: "20", esigenze: "nessuna allergia" }, esito: null }, await cifrata("a", "Anna")]);
     const arc = archivioOnline(db, "fam", chiave);
-    const [m] = await arc.carica();
-    expect(m.nome).toBe("Vecchia");
-    expect(m.dati.peso).toBe("70");
-    expect(log).toEqual([["upsert", ["v"]]]);
-    expect(JSON.stringify(inviate)).not.toContain("ipertensione");
-    await arc.salva([m]);                                                   // già cifrata: niente di nuovo da salvare
-    expect(log).toHaveLength(1);
+    const m = await arc.carica();
+    expect(m.map((x) => x.nome)).toEqual(["Anna"]);
+    expect(arc.problemi?.().join(" ")).toMatch(/non cifrata/);
+    expect(log).toEqual([]);                                                // niente è stato riscritto
+    await arc.salva(m);
+    expect(log).toEqual([]);                                                // e la riga sospetta non viene nemmeno cancellata
+  });
+
+  it("una riga illeggibile non blocca la famiglia: le altre si leggono, la riga resta intatta", async () => {
+    const buona = await cifrata("a", "Anna");
+    const altraChiave = { id: "b", nome: "Persona", dati: { cifrato: await cifraJson({ nome: "X", dati: {} }, altra, "fam:b:dati") }, esito: null };
+    const { db, log } = finto([altraChiave, buona]);
+    const arc = archivioOnline(db, "fam", chiave);
+    const m = await arc.carica();
+    expect(m.map((x) => x.nome)).toEqual(["Anna"]);
+    expect(arc.problemi?.().join(" ")).toMatch(/non si riesce a leggere/);
+    await arc.salva(m);
+    expect(log).toEqual([]);                                                // la riga illeggibile non viene cancellata
   });
 
   it("elimina solo persone che questo dispositivo conosceva", async () => {

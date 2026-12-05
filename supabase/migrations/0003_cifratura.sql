@@ -10,6 +10,17 @@ alter table public.famiglie add column verifica text check (verifica is null or 
 alter table public.persone drop constraint if exists persone_dati_check;
 alter table public.persone add constraint persone_dati_check check (pg_column_size(dati) < 250000);
 
+-- Da ora il database rifiuta ogni scrittura in chiaro: chi ha solo il codice di invito non può inserire o alterare un dato di salute
+-- scrivendolo senza cifratura. («not valid»: le righe già presenti non vengono controllate, solo le nuove scritture.)
+alter table public.persone add constraint persone_solo_cifrate check (
+  nome = 'Persona' and jsonb_typeof(dati -> 'cifrato') = 'string' and (esito is null or jsonb_typeof(esito -> 'cifrato') = 'string')
+) not valid;
+
+-- I membri non possono riscrivere a mano la verifica della passphrase o il codice di invito (le funzioni lo fanno al posto loro):
+-- dell'aggiornamento diretto resta solo il nome della famiglia.
+revoke update on public.famiglie from authenticated;
+grant update (nome) on public.famiglie to authenticated;
+
 -- Chi per primo sceglie la passphrase salva la verifica; non si può sovrascrivere (solo azzerare_cifratura, che cancella i dati).
 create function public.imposta_verifica(p_famiglia uuid, p_verifica text) returns boolean
 language plpgsql security definer set search_path = '' as $$

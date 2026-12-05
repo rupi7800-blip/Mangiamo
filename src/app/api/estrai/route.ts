@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   const parsed = corpoSchema.safeParse(letta.corpo);
   if (!parsed.success) return NextResponse.json({ errore: `Scrivi da 1 a ${MAX_TESTO_ESTRAZIONE} caratteri.` }, { status: 400 });
   try {
-    const scelte = scelteDaIntestazione(req.headers.get("x-modelli"));
+    const scelte = scelteDaIntestazione((req.headers.get("x-chiave-ia") ?? "").trim() ? req.headers.get("x-modelli") : null);
     const { alimenti, uso } = await estraiAlimenti(parsed.data.testo, req.headers.get("x-chiave-ia") ?? "", scelte);
     return NextResponse.json({
       alimenti, ingredienti: descriviAlimenti(alimenti), consumo: uso,

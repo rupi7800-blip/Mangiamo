@@ -23,7 +23,8 @@ export async function POST(req: Request) {
   const r = parsed.data;
   const { obiettivo, limite } = obiettivoDa(r);
   const chiave = req.headers.get("x-chiave-ia") ?? "";
-  const scelte = scelteDaIntestazione(req.headers.get("x-modelli"));
+  // Con la chiave del server i modelli non si scelgono (non si possono scegliere i più costosi a spese del gestore).
+  const scelte = scelteDaIntestazione(chiave.trim() ? req.headers.get("x-modelli") : null);
 
   try {
     let consumo: Consumo = { input: 0, output: 0 };

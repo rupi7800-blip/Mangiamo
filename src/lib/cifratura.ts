@@ -8,7 +8,7 @@
 const PREFISSO = "enc1:";
 /** Iterazioni di PBKDF2 per la passphrase: rallentano chi prova a indovinarla (valore consigliato da OWASP per SHA-256). */
 export const ITERAZIONI = 600_000;
-export const MIN_PASSPHRASE = 10;
+export const MIN_PASSPHRASE = 12;
 
 export class ErroreCifratura extends Error {}
 

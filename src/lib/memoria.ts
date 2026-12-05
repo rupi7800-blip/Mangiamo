@@ -24,6 +24,8 @@ export async function scriviProtetto(nome: string, valore: string | null, o: { s
     if (valore === null) { localStorage.removeItem(nome); return "cifrato"; }
     const k = await chiaveLocale();
     if (k) { localStorage.setItem(nome, await cifra(valore, k, nome)); return "cifrato"; }
+    // Senza la chiave non si riscrive mai in chiaro sopra un dato già cifrato (andrebbe perso o esposto).
+    if (èCifrato(localStorage.getItem(nome))) return "non-salvato";
     if (o.soloCifrato) { localStorage.removeItem(nome); return "non-salvato"; }
     localStorage.setItem(nome, valore);
     return "chiaro";

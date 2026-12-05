@@ -12,6 +12,8 @@ export interface Archivio {
   readonly condiviso: boolean;
   /** Com'è stato salvato l'ultima volta: "chiaro" se il browser non permette di cifrare. */
   cifratura?(): Salvataggio;
+  /** Righe trovate non valide all'ultimo caricamento (non cifrate o illeggibili): non vengono mostrate. */
+  problemi?(): string[];
 }
 
 const CHIAVE_LOCALE = "mangiamo-famiglia";
@@ -38,6 +40,7 @@ const NOME_NASCOSTO = "Persona";
  */
 export function archivioOnline(db: SupabaseClient, famigliaId: string, chiave: CryptoKey): Archivio {
   const ultimo = new Map<string, string>(); // id -> contenuto già salvato
+  let problemi: string[] = [];
   const impronta = (m: Membro) => JSON.stringify([m.nome, m.dati, m.esito]);
   const contesto = (id: string, campo: string) => `${famigliaId}:${id}:${campo}`;
 
@@ -53,31 +56,31 @@ export function archivioOnline(db: SupabaseClient, famigliaId: string, chiave: C
   return {
     condiviso: true,
     cifratura: () => "cifrato",
+    problemi: () => problemi,
     async carica() {
       const { data, error } = await db.from("persone").select("id,nome,dati,esito")
         .eq("famiglia_id", famigliaId).order("aggiornata_il", { ascending: true });
       if (error) throw error;
       ultimo.clear();
-      const vecchie: Membro[] = []; // righe salvate prima della cifratura: si rimettono cifrate subito
+      problemi = [];
       const membri: Membro[] = [];
       for (const r of data as Riga[]) {
-        let nome = r.nome, dati = r.dati as Record<string, unknown> | null, esito = (r.esito as Membro["esito"]) ?? null;
         const bd = r.dati as Busta, be = r.esito as Busta;
-        if (bd && èCifrato(bd.cifrato)) {
-          const c = await decifraJson<{ nome: string; dati: Record<string, unknown> }>(bd.cifrato, chiave, contesto(r.id, "dati"));
-          nome = c.nome; dati = c.dati;
-          esito = be && èCifrato(be.cifrato) ? await decifraJson<Membro["esito"]>(be.cifrato, chiave, contesto(r.id, "esito")) : null;
-        }
-        const m: Membro = { id: r.id, nome, dati: { ...DATI_INIZIALI, ...(dati as object), prodotti: pulisciProdotti((dati as { prodotti?: unknown } | null)?.prodotti) }, esito };
-        if (bd && èCifrato(bd.cifrato)) ultimo.set(m.id, impronta(m)); else vecchie.push(m);
-        membri.push(m);
-      }
-      if (vecchie.length) {
+        // Una riga senza dati cifrati NON è valida: potrebbe essere stata scritta da chi ha solo il codice di invito (o il database)
+        // per falsificare un dato di salute. Mai accettata e mai «rimessa a posto»: si segnala e si salta.
+        if (!bd || !èCifrato(bd.cifrato)) { problemi.push("Una persona della famiglia è stata trovata non cifrata e non viene mostrata: potrebbe essere stata alterata."); continue; }
         try {
-          const { error: e } = await db.from("persone").upsert(await Promise.all(vecchie.map(riga)));
-          if (!e) vecchie.forEach((m) => ultimo.set(m.id, impronta(m)));
-        } catch { /* si riproverà al prossimo salvataggio */ }
+          const c = await decifraJson<{ nome: string; dati: Record<string, unknown> }>(bd.cifrato, chiave, contesto(r.id, "dati"));
+          const esito = be && èCifrato(be.cifrato) ? await decifraJson<Membro["esito"]>(be.cifrato, chiave, contesto(r.id, "esito")) : null;
+          const m: Membro = { id: r.id, nome: c.nome, dati: { ...DATI_INIZIALI, ...c.dati, prodotti: pulisciProdotti((c.dati as { prodotti?: unknown } | null)?.prodotti) }, esito };
+          ultimo.set(m.id, impronta(m));
+          membri.push(m);
+        } catch {
+          // Una riga illeggibile (chiave vecchia, dato alterato) non blocca la famiglia: si salta e non entra in `ultimo`, così non viene mai cancellata.
+          problemi.push("Una persona della famiglia non si riesce a leggere (passphrase diversa o dato alterato) e non viene mostrata.");
+        }
       }
+      problemi = [...new Set(problemi)];
       return membri;
     },
     async salva(membri) {

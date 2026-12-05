@@ -1,10 +1,11 @@
 "use client";
-import { NOME_APP } from "@/lib/config";
 import { useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { archivioOnline, type Archivio } from "@/lib/archivio";
 import { cifra, decifra, derivaChiave, MIN_PASSPHRASE } from "@/lib/cifratura";
+import { scriviProtetto } from "@/lib/memoria";
+import { CHIAVE_IA, NOME_APP } from "@/lib/config";
 import { cancellaChiave, cancellaChiaviFamiglia, chiaveFamiglia, ricordaChiaveFamiglia } from "@/lib/portachiavi";
 
 type Famiglia = { id: string; nome: string; codice_invito: string; ruolo: string; verifica: string | null };
@@ -239,9 +240,18 @@ export default function Cloud({ children }: { children: (archivio: Archivio, tes
     setChiaveFam(undefined);
     if (!idFamiglia) return;
     let vivo = true;
-    chiaveFamiglia(idFamiglia).then((k) => { if (vivo) setChiaveFam(k); });
+    // La chiave salvata sul dispositivo si ricontrolla sempre con la verifica della famiglia: se la passphrase è stata azzerata o cambiata
+    // altrove, la chiave vecchia non vale più (altrimenti riscriverebbe righe illeggibili per gli altri) e si chiede di nuovo la frase.
+    chiaveFamiglia(idFamiglia).then(async (k) => {
+      let valida = false;
+      if (k && scelta?.verifica) {
+        try { valida = (await decifra(scelta.verifica, k, `verifica:${idFamiglia}`)) === TESTO_VERIFICA; } catch { valida = false; }
+      }
+      if (k && !valida) await cancellaChiave(`famiglia:${idFamiglia}`).catch(() => {});
+      if (vivo) setChiaveFam(valida ? k : null);
+    });
     return () => { vivo = false; };
-  }, [idFamiglia]);
+  }, [idFamiglia]); // eslint-disable-line react-hooks/exhaustive-deps
   const archivio = useMemo(() => (scelta && supabase && chiaveFam ? archivioOnline(supabase, scelta.id, chiaveFam) : null), [scelta?.id, chiaveFam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function caricaFamiglie() {
@@ -294,6 +304,7 @@ export default function Cloud({ children }: { children: (archivio: Archivio, tes
         <button type="button" className="sec pic" onClick={async () => { await cancellaChiavi(); setChiaveFam(null); }}>Blocca</button>
         {scelta.ruolo === "admin" && <button type="button" className="sec pic" onClick={async () => { await supabase!.rpc("rigenera_codice", { p_famiglia: scelta.id }); await caricaFamiglie(); }}>Nuovo codice di invito</button>}
         <button type="button" className="sec pic" onClick={async () => { await cancellaChiaviFamiglia().catch(() => {}); supabase!.auth.signOut(); }}>Esci</button>
+        <button type="button" className="sec pic" title="Per un computer che non è tuo" onClick={async () => { await cancellaChiaviFamiglia().catch(() => {}); await scriviProtetto(CHIAVE_IA, null); supabase!.auth.signOut(); }}>Esci e dimentica la chiave IA</button>
       </div>
     </div>
   );

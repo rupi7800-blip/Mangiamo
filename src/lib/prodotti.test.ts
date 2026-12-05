@@ -1,4 +1,4 @@
-import { nuovaChiaveLocale } from "./cifratura";
+import { cifraJson, nuovaChiaveLocale } from "./cifratura";
 import { describe, expect, it } from "vitest";
 import { MAX_PRODOTTI, aggiungiProdotto, descriviProdotto, preparaProdotto, pulisciProdotti, testoSpesa, type ProdottoSpesa } from "./prodotti";
 import { DATI_INIZIALI, leggiFamiglia, nuovoMembro } from "./famiglia";
@@ -84,9 +84,11 @@ describe("i prodotti viaggiano con la persona", () => {
     expect(l.membri[1].dati.prodotti).toEqual([]);
   });
   it("online: letti e puliti dall'archivio condiviso", async () => {
-    const righe = [{ id: "a", nome: "Anna", dati: { prodotti: [{ id: "p1", nome: "caffè" }, { id: "p2" }] }, esito: null }, { id: "b", nome: "Luca", dati: {}, esito: null }];
+    const k = await nuovaChiaveLocale();
+    const riga = async (id: string, nome: string, dati: object) => ({ id, nome: "Persona", dati: { cifrato: await cifraJson({ nome, dati }, k, `fam:${id}:dati`) }, esito: null });
+    const righe = [await riga("a", "Anna", { prodotti: [{ id: "p1", nome: "caffè" }, { id: "p2" }] }), await riga("b", "Luca", {})];
     const db: any = { from: () => ({ select: () => ({ eq: () => ({ order: async () => ({ data: righe, error: null }) }) }) }) };
-    const [a, b] = await archivioOnline(db, "fam", await nuovaChiaveLocale()).carica();   // righe vecchie, in chiaro: si leggono ancora
+    const [a, b] = await archivioOnline(db, "fam", k).carica();
     expect(a.dati.prodotti.map((p) => p.nome)).toEqual(["caffè"]);
     expect(b.dati.prodotti).toEqual([]);
   });

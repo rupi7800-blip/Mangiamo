@@ -1,5 +1,5 @@
 "use client";
-import { NOME_APP } from "@/lib/config";
+import { CHIAVE_IA, NOME_APP } from "@/lib/config";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ALIMENTAZIONI, ATTIVITA, OBIETTIVI, PATOLOGIE, TIPI_PASTO } from "@/lib/schema";
 import type { Archivio } from "@/lib/archivio";
@@ -24,7 +24,7 @@ import {
   budgetDi, costruisciCorpo, giorniValidi, membriDelNucleo, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
 } from "@/lib/famiglia";
 
-const CHIAVE = "mangiamo-chiave-ia";
+const CHIAVE = CHIAVE_IA;
 const MODELLI = "mangiamo-modelli";
 const CONSUMI = "mangiamo-consumi";
 const leggiJson = <T,>(k: string, vuoto: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? "") as T; } catch { return vuoto; } };
@@ -58,6 +58,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const [attivoId, setAttivoId] = useState("");
   const [pronto, setPronto] = useState(false);
   const [erroreArchivio, setErroreArchivio] = useState("");
+  const [avvisoArchivio, setAvvisoArchivio] = useState(""); // righe della famiglia non valide o illeggibili (non mostrate)
   const [inChiaro, setInChiaro] = useState(false); // il browser non permette di cifrare i dati salvati sul dispositivo
   const [primoAvvio, setPrimoAvvio] = useState(false);
   const [primoNome, setPrimoNome] = useState(nomeIniziale ?? "");
@@ -91,6 +92,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         if (!vivo) return;
         const lista = m.length ? m : [nuovoMembro(nomeIniziale || "Persona")];
         ultimoSalvato.current = JSON.stringify(m);
+        setAvvisoArchivio((archivio.problemi?.() ?? []).join(" "));
         setPrimoAvvio(m.length === 0); // nessuna persona: chiedo il nome invece di inventarlo
         setMembri(lista);
         setAttivoId((cur) => (lista.some((x) => x.id === cur) ? cur : lista.some((x) => x.id === leggi(ATTIVO)) ? leggi(ATTIVO)! : lista[0].id));
@@ -299,6 +301,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       <p>Piano alimentare per te e per la tua famiglia: lo prepara l'intelligenza artificiale, lo controlla il sistema.</p>
       {testa}
       {erroreArchivio && <p className="avviso attenzione" role="alert">{erroreArchivio}</p>}
+      {avvisoArchivio && <p className="avviso attenzione" role="alert">{avvisoArchivio}</p>}
       {inChiaro && <p className="avviso attenzione" role="alert">Questo browser non permette di cifrare i dati: restano in chiaro su questo dispositivo. Usa un browser aggiornato e una pagina sicura (https).</p>}
 
       <fieldset><legend>Chiave IA</legend>

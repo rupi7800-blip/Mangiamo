@@ -50,6 +50,31 @@ describe("protezione delle API", () => {
     for (let i = 0; i < 7; i++) { const r = await leggiRichiesta(richiesta({ headers: { "x-forwarded-for": "198.51.100.7" } })); esiti.push("risposta" in r ? r.risposta.status : 200); }
     expect(esiti.filter((x) => x === 429).length).toBeGreaterThanOrEqual(2);
   });
+  it("l'indirizzo si prende dal proxy (ultimo valore), non dal primo che sceglie chi chiama: inventarne non aggira il limite", async () => {
+    let bloccate = 0;
+    for (let i = 0; i < 35; i++) {
+      const r = await leggiRichiesta(richiesta({ headers: { "x-chiave-ia": "sk-x", "x-forwarded-for": `10.0.0.${i}, 203.0.113.50` } }));
+      if ("risposta" in r && r.risposta.status === 429) bloccate++;
+    }
+    expect(bloccate).toBeGreaterThanOrEqual(4);
+  });
+  it("il corpo si interrompe appena supera il limite, anche senza content-length (invio a pezzi)", async () => {
+    const pezzo = new TextEncoder().encode("a".repeat(100_000));
+    let inviati = 0;
+    const flusso = new ReadableStream<Uint8Array>({ pull(c) { if (inviati++ < 20) c.enqueue(pezzo); else c.close(); } });
+    const req = new Request("http://app.test/api/piano", { method: "POST", headers: { "content-type": "application/json", host: "app.test", "x-chiave-ia": "sk-x" }, body: flusso, duplex: "half" } as RequestInit);
+    const r = await leggiRichiesta(req);
+    expect("risposta" in r && r.risposta.status).toBe(413);
+    expect(inviati).toBeLessThan(10);                                       // non ha letto tutto
+  });
+  it("con la chiave del server c'è un tetto orario per tutti, anche cambiando indirizzo", async () => {
+    let bloccate = 0;
+    for (let i = 0; i < 80; i++) {
+      const r = await leggiRichiesta(richiesta({ headers: { "x-real-ip": `198.51.100.${i}` } }));
+      if ("risposta" in r && r.risposta.status === 429) bloccate++;
+    }
+    expect(bloccate).toBeGreaterThanOrEqual(15);                            // 60 all'ora in tutto
+  });
   it("le API non rivelano i dettagli della validazione", async () => {
     const res = await POST(richiesta({ headers: { "x-chiave-ia": "sk-x" }, body: '{"profilo":1}' }));
     expect(res.status).toBe(400);

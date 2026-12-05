@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   if (!vecchio) return NextResponse.json({ errore: "Pasto inesistente" }, { status: 400 });
   const { obiettivo, limite } = obiettivoDa(r);
   const chiave = req.headers.get("x-chiave-ia");
-  const scelte = scelteDaIntestazione(req.headers.get("x-modelli"));
+  const scelte = scelteDaIntestazione(chiave?.trim() ? req.headers.get("x-modelli") : null);
 
   try {
     // Con frequenze obbligatorie il nuovo pasto deve mantenerle: se non lo fa si chiede di nuovo (massimo 3 volte in tutto).

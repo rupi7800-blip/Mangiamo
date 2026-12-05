@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -28,8 +29,16 @@ const MODELLI: [string, RegExp][] = [
   ["indirizzo con nome e password", /https?:\/\/[^/\s:@'"]+:[^/\s@'"]+@/],
 ];
 
+/** I file versionati (quelli che finiscono nel repository); se git non c'è, tutti i file del disco. */
+function versionati(): string[] {
+  try {
+    const nomi = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: RADICE, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean);
+    return nomi.map((n) => join(RADICE, n)).filter((p) => { try { return statSync(p).size < 3_000_000; } catch { return false; } });
+  } catch { return tutti(RADICE); }
+}
+
 describe("nessun segreto nel repository", () => {
-  const file = tutti(RADICE).filter((p) => !/\.(png|jpg|jpeg|gif|ico|woff2?|pdf|xlsx|docx)$/i.test(p));
+  const file = versionati().filter((p) => !/\.(png|jpg|jpeg|gif|ico|woff2?|pdf|xlsx|docx)$/i.test(p));
 
   it("nessun file contiene chiavi, token o password", () => {
     expect(file.length).toBeGreaterThan(20);
