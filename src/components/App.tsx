@@ -265,6 +265,9 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         }
       } else for (const m of tutti ? nucleo : [attivo]) if (!(await creaPer(m))) break;
       setVista("piano");
+      // Il piano si vede in «Alimentazione»: ci si porta lì, anche se si è partiti da «Pasti».
+      vaiA("alimentazione");
+      setTimeout(() => document.getElementById("risultato")?.scrollIntoView?.({ behavior: "smooth", block: "start" }), 80);
     } finally { inCorso.current = false; }
   }
 
@@ -366,6 +369,23 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const haChiave = chiave.trim().length > 0;
   const occupato = lavoro !== null;
 
+  // Azioni per creare i piani: stesse in «Alimentazione» e «Pasti».
+  const azioniCrea = (
+    <div className="crea">
+      {membri.length > 1 && <ScegliPersone id="crea" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
+      {membri.length > 1 && <ScegliPasti id="crea" modo={modoFam} cambia={scegliModo} />}
+      <button className="invio" disabled={occupato || d.pasti.length === 0}>
+        {lavoro === attivo.id ? "Preparo il piano…" : `Crea il piano per ${attivo.nome}`}
+      </button>
+      {membri.length > 1 && (
+        <button type="button" className="invio sec" disabled={occupato || nucleo.length === 0 || nucleo.some((m) => m.dati.pasti.length === 0)} onClick={() => crea(true)}>
+          {occupato && lavoro !== "pasto" ? "Preparo i piani…" : scelti ? `Crea i piani per le persone scelte (${nucleo.length})` : "Crea i piani per tutta la famiglia"}
+        </button>
+      )}
+      {errore && <p className="avviso grave" role="alert">{errore}</p>}
+    </div>
+  );
+
   if (pronto && primoAvvio) {
     return (
       <main>
@@ -388,15 +408,18 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   }
 
   return (
-    <main>
-      <h1>{NOME_APP}</h1>
-      <p>Piano alimentare per te e per la tua famiglia: lo prepara l'intelligenza artificiale, lo controlla il sistema.</p>
-      {testa}
+    <main className="app">
+      <header className="testata">
+        <h1>{NOME_APP}</h1>
+        <p>Piano alimentare per te e per la tua famiglia: lo prepara l'intelligenza artificiale, lo controlla il sistema.</p>
+      </header>
       {erroreArchivio && <p className="avviso attenzione" role="alert">{erroreArchivio}</p>}
       {avvisoArchivio && <p className="avviso attenzione" role="alert">{avvisoArchivio}</p>}
       {inChiaro && <p className="avviso attenzione" role="alert">Questo browser non permette di cifrare i dati: restano in chiaro su questo dispositivo. Usa un browser aggiornato e una pagina sicura (https).</p>}
 
+      <div className="corpo">
       <BarraSezioni attiva={sezione} scegli={vaiA} />
+      <div className="contenuto">
       {membri.length > 1 && sezione !== "profili" && (
         <div className="persona-attiva" role="group" aria-label="Persona">
           <span className="macro">Persona:</span>
@@ -412,8 +435,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
       {sezione === "alimentazione" && (<>
         <form onSubmit={(e) => { e.preventDefault(); crea(false); }}>
-        <fieldset><legend>Alimentazione</legend>
-          <label>Tipo <Scelta id="ali" valore={d.alimentazione} opzioni={ALIMENTAZIONI} cambia={(v) => agg("alimentazione", v)} /></label>
+        <fieldset><legend>Il tuo modo di mangiare</legend>
+          <label>Tipo di alimentazione <Scelta id="ali" valore={d.alimentazione} opzioni={ALIMENTAZIONI} cambia={(v) => agg("alimentazione", v)} /></label>
           <p className="macro">Condizioni di salute (facoltative)</p>
           <Spunte voci={PATOLOGIE} scelte={d.patologie} cambia={(v) => agg("patologie", v)} />
           <label>Esigenze particolari (sport, lavoro, turni…) <input maxLength={300} value={d.esigenze} onChange={(e) => agg("esigenze", e.target.value)} /></label>
@@ -422,19 +445,10 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             aiuto="Carica i piani alimentari che già possiedi: l'IA li legge e li prende ad esempio per creare i nuovi, senza copiarli."
             intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviPiano(attivo.id)} />
           <PianiEsempio piani={d.pianiEsempio ?? []} togli={(id) => modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, pianiEsempio: togliPianoEsempio(m.dati.pianiEsempio ?? [], id) } }))} />
-        <button className="invio" disabled={occupato || d.pasti.length === 0}>
-          {lavoro === attivo.id ? "Preparo il piano…" : `Crea il piano per ${attivo.nome}`}
-        </button>
-        {membri.length > 1 && <ScegliPasti id="crea" modo={modoFam} cambia={scegliModo} />}
-        {membri.length > 1 && (
-          <button type="button" className="invio sec" style={{ marginTop: 8 }} disabled={occupato || nucleo.length === 0 || nucleo.some((m) => m.dati.pasti.length === 0)} onClick={() => crea(true)}>
-            {occupato && lavoro !== "pasto" ? "Preparo i piani…" : scelti ? `Crea i piani per le persone scelte (${nucleo.length})` : "Crea i piani per tutta la famiglia"}
-          </button>
-        )}
-        {errore && <p className="avviso grave" role="alert">{errore}</p>}
+        {azioniCrea}
         </form>
       {(
-        <section>
+        <section id="risultato">
           <div className="schede" role="tablist">
             <button className={vistaAttiva === "piano" ? "on" : ""} disabled={!esito} onClick={() => setVista("piano")}>Piano</button>
             <button className={vistaAttiva === "spesa" ? "on" : ""} onClick={() => setVista("spesa")}>Lista della spesa</button>
@@ -451,6 +465,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             {esito.avvisi.map((a, i) => <div key={i} className={`avviso ${a.gravita}`}>{a.testo}</div>)}
           </>)}
 
+          {vistaAttiva === "piano" && !esito && <p className="vuoto">Nessun piano ancora per {attivo.nome}: scegli le preferenze qui sopra e premi «Crea il piano».</p>}
           {vistaAttiva === "piano" && esito?.piano.giorni.map((g, gi) => (
             <div className="scheda" key={gi}>
               <h3>{g.nome}</h3>
@@ -504,7 +519,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
               attivoId={vistaAttiva === "famiglia" && !nucleo.some((m) => m.id === attivo.id) ? nucleo[0]?.id ?? attivo.id : attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi} senzaProdotti
             />
           )}
-          <p><i>Indicazioni generali, non sostituiscono il parere di medico o dietista.</i></p>
+          <Esporta nomeApp={NOME_APP} nomeAttivo={attivo.nome} singolo={esportaSingolo} famiglia={esportaFamiglia} preferisciFamiglia={nucleo.length > 1} />
+          <p className="nota"><i>Indicazioni generali, non sostituiscono il parere di medico o dietista.</i></p>
         </section>
       )}
         {tastoSalva}
@@ -512,7 +528,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
       {sezione === "pasti" && (
         <form onSubmit={(e) => { e.preventDefault(); crea(false); }}>
-        <fieldset><legend>Pasti</legend>
+        <fieldset><legend>Quali pasti</legend>
           <p className="macro">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
           <Spunte voci={TIPI_PASTO} scelte={d.pasti} cambia={(v) => {
             // Se l'utente aveva scelto la distribuzione, cambiando i pasti si riparte dai valori di partenza per i nuovi.
@@ -521,6 +537,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           }} />
           <RipartoPasti tipi={TIPI_PASTO.filter((t) => d.pasti.includes(t))} riparto={d.riparto ?? {}}
             cambia={(r) => agg("riparto", r)} kcalGiorno={riep?.obiettivo.kcal} />
+        </fieldset>
+        <fieldset><legend>Giorni, tempo e costo</legend>
           <div className="riga">
             <label>Giorni del piano
               <select id="giorni" value={String(giorniValidi(d.giorni))} onChange={(e) => agg("giorni", e.target.value)}>
@@ -530,24 +548,19 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             <label>Minuti per pasto <input type="number" inputMode="numeric" value={d.minuti} onChange={(e) => agg("minuti", e.target.value)} /></label>
             <label>Budget settimanale (€) <input type="number" inputMode="numeric" value={d.budget} onChange={(e) => agg("budget", e.target.value)} /></label>
           </div>
+        </fieldset>
+        <fieldset><legend>Cosa hai in casa</legend>
           <label>Ingredienti disponibili (anche in frase, es. «due uova e 150 g di yogurt greco») <input value={d.ingredienti} onChange={(e) => agg("ingredienti", e.target.value)} /></label>
           <div><button type="button" className="sec pic" disabled={occupato || !d.ingredienti.trim()} onClick={interpretaIngredienti}>
             {lavoro === "estrai" ? "Leggo…" : "Interpreta con l'IA"}
           </button></div>
-          <label>Quante volte a settimana, formato alimento:volte (es. pesce:3, legumi:4) <input value={d.frequenze} onChange={(e) => agg("frequenze", e.target.value)} /></label>
+        </fieldset>
+        <fieldset><legend>Quante volte a settimana</legend>
+          <label>Formato alimento:volte (es. pesce:3, legumi:4) <input value={d.frequenze} onChange={(e) => agg("frequenze", e.target.value)} /></label>
           <label className="spunta"><input type="checkbox" checked={!!d.frequenzeTassative} onChange={(e) => agg("frequenzeTassative", e.target.checked)} />Tassativo: le frequenze indicate devono essere rispettate</label>
           {d.frequenzeTassative && !d.frequenze.trim() && <p className="macro">Scrivi almeno un alimento con le volte (es. pesce:3) perché l'obbligo abbia effetto.</p>}
         </fieldset>
-        <button className="invio" disabled={occupato || d.pasti.length === 0}>
-          {lavoro === attivo.id ? "Preparo il piano…" : `Crea il piano per ${attivo.nome}`}
-        </button>
-        {membri.length > 1 && <ScegliPasti id="crea" modo={modoFam} cambia={scegliModo} />}
-        {membri.length > 1 && (
-          <button type="button" className="invio sec" style={{ marginTop: 8 }} disabled={occupato || nucleo.length === 0 || nucleo.some((m) => m.dati.pasti.length === 0)} onClick={() => crea(true)}>
-            {occupato && lavoro !== "pasto" ? "Preparo i piani…" : scelti ? `Crea i piani per le persone scelte (${nucleo.length})` : "Crea i piani per tutta la famiglia"}
-          </button>
-        )}
-        {errore && <p className="avviso grave" role="alert">{errore}</p>}
+        {azioniCrea}
         {tastoSalva}
         </form>
       )}
@@ -590,6 +603,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       </>)}
 
       {sezione === "profili" && (<>
+      {testa}
       <fieldset><legend>Famiglia</legend>
         <div className="chips" role="tablist" aria-label="Persone">
           {membri.map((m) => (
@@ -601,8 +615,6 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <label>Aggiungi una persona <input value={nuovoNome} maxLength={30} onChange={(e) => setNuovoNome(e.target.value)} placeholder="Nome" /></label>
           <button className="sec" type="submit">Aggiungi</button>
         </form>
-        {membri.length > 1 && <ScegliPersone id="famiglia" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
-        {membri.length > 1 && <ScegliPasti id="famiglia" modo={modoFam} cambia={scegliModo} />}
         <p className="macro">{archivio.condiviso ? "I dati sono condivisi con le persone della tua famiglia che hanno un accesso." : "I dati restano su questo dispositivo."} Ogni persona ha il proprio profilo, la propria alimentazione e il proprio piano.</p>
       </fieldset>
 
@@ -635,7 +647,6 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             {conferma ? `Conferma: rimuovi ${attivo.nome}` : `Rimuovi ${attivo.nome}`}
           </button>
         )}
-        {testa}
         {tastoSalva}
       </>)}
 
@@ -657,23 +668,18 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       </fieldset>
 
       <PannelloIA scelte={scelte} cambia={cambiaScelte} registro={registro} azzera={azzeraConsumi} />
+      <details className="scheda info-dati">
+        <summary>Dove sono i tuoi dati e quanto sono al sicuro</summary>
+        <p className="macro"><b>Dove sono i dati.</b> {archivio.condiviso ? "Sono condivisi con le persone della tua famiglia che hanno un accesso." : "Restano su questo dispositivo."} Si cancellano solo se lo decidi tu.</p>
+        <p className="macro"><b>Sicurezza.</b> I dati personali e la chiave IA si conservano cifrati{inChiaro ? ", ma questo browser non permette di cifrare: restano in chiaro su questo dispositivo" : ""}. La chiave IA non viene mai salvata sul server né nel repository.</p>
+        <p className="macro"><b>Memoria del browser.</b> {memoriaOk ? "Disponibile: piani, archivi e prodotti restano anche dopo la chiusura." : "Non disponibile (navigazione privata o dati bloccati): alla chiusura si perdono."}</p>
+        <p className="macro"><b>File caricati.</b> Excel, Word, testo, PDF, JSON, Markdown e PNG vengono letti dall'IA con la tua chiave e non vengono salvati: resta solo ciò che ne ricava, che puoi rivedere e togliere nelle rispettive sezioni.</p>
+      </details>
         {tastoSalva}
       </>)}
 
-      {sezione === "impostazioni" && (
-        <>
-        <fieldset><legend>Esporta</legend>
-          <Esporta nomeApp={NOME_APP} nomeAttivo={attivo.nome} singolo={esportaSingolo} famiglia={esportaFamiglia} preferisciFamiglia={nucleo.length > 1} />
-        </fieldset>
-        <fieldset><legend>Impostazioni</legend>
-          <p className="macro"><b>Dove sono i dati.</b> {archivio.condiviso ? "Sono condivisi con le persone della tua famiglia che hanno un accesso." : "Restano su questo dispositivo."} Si cancellano solo se lo decidi tu.</p>
-          <p className="macro"><b>Sicurezza.</b> I dati personali e la chiave IA si conservano cifrati{inChiaro ? ", ma questo browser non permette di cifrare: restano in chiaro su questo dispositivo" : ""}. La chiave IA non viene mai salvata sul server né nel repository.</p>
-          <p className="macro"><b>Memoria del browser.</b> {memoriaOk ? "Disponibile: piani, archivi e prodotti restano anche dopo la chiusura." : "Non disponibile (navigazione privata o dati bloccati): alla chiusura si perdono."}</p>
-          <p className="macro"><b>File caricati.</b> Excel, Word, testo, PDF, JSON, Markdown e PNG vengono letti dall'IA con la tua chiave e non vengono salvati: resta solo ciò che ne ricava, che puoi rivedere e togliere nelle rispettive sezioni.</p>
-          <p className="macro"><i>Indicazioni generali, non sostituiscono il parere di medico o dietista.</i></p>
-        </fieldset>
-        </>
-      )}
+      </div>
+      </div>
       </div>
     </main>
   );

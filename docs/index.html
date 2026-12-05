@@ -99,6 +99,73 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
 .spesa li label{flex:1 1 auto}
 @media (max-width:520px){.obi{grid-template-columns:repeat(2,1fr)}label{flex-basis:45%}label.sp{flex-basis:auto}}
 @media (prefers-reduced-motion:no-preference){.scheda{animation:su .25s ease-out}@keyframes su{from{opacity:.4;transform:translateY(4px)}}}
+/* nuova grafica */
+:root,:root[data-theme="light"]{--bg:#f7f8f4;--sf:#fff;--fg:#25302a;--mu:#5d6a62;--line:#e1e6df;--line2:#cdd5cb;--ac:#3f8f63;--ac2:#2f7450;--ac-soft:#e9f3ec;--ac-soft2:#f3f8f4;--info:#e8f0fb;--warn:#fff6dc;--bad:#fde8e6;--ombra:0 1px 2px rgba(35,50,40,.05),0 6px 18px rgba(35,50,40,.05);--f-d:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--f-b:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121814;--sf:#1a221d;--fg:#e8eee9;--mu:#a2b0a6;--line:#2b372f;--line2:#3b4a3f;--ac:#58b583;--ac2:#7ccaa0;--ac-soft:#1f2f26;--ac-soft2:#1a251f;--info:#1c2a3e;--warn:#3a3115;--bad:#3b1f1c;--ombra:0 1px 2px rgba(0,0,0,.3)}}
+body{font:16px/1.5 var(--f-b);padding-block:0 64px}
+main{max-width:1080px;padding:16px 0 0}
+h1{font:700 1.9rem/1.15 var(--f-d);letter-spacing:-.02em;margin:8px 0 2px}
+.mu{font-size:13.5px}
+.ante{border-radius:12px}
+fieldset{border-radius:14px;padding:14px 16px 16px;margin:14px 0;box-shadow:var(--ombra)}
+legend{font:650 15px var(--f-d);color:var(--ac2);letter-spacing:0;padding:0 8px;margin-left:-4px}
+input,select{border-color:var(--line2);border-radius:10px;background:var(--sf);padding:10px 12px;transition:border-color .15s,box-shadow .15s}
+input:hover,select:hover{border-color:var(--ac)}
+input:focus,select:focus{outline:0;border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 25%,transparent)}
+input[type=checkbox],input[type=radio]{width:18px;height:18px}
+label.sp{padding:8px 14px;background:var(--ac-soft2);transition:background .15s,border-color .15s}
+label.sp:hover{border-color:var(--ac)}
+label.sp:has(input:checked){background:var(--ac-soft);border-color:var(--ac)}
+button{border-radius:10px;font-weight:600;min-height:46px;transition:background .15s}
+button:hover:not(:disabled){background:var(--ac2)}
+button.sec{background:var(--ac-soft);color:var(--ac2)}
+button.sec:hover:not(:disabled){background:color-mix(in srgb,var(--ac-soft) 70%,var(--ac) 30%)}
+button.pic{min-height:38px;padding:6px 14px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.tab{padding:4px;background:var(--ac-soft);border-radius:999px;gap:4px;margin:16px 0 8px}
+.tab button{background:transparent;color:var(--ac2);border:0;border-radius:999px;min-height:42px}
+.tab button[aria-selected="true"]{background:var(--sf);color:var(--fg);box-shadow:var(--ombra)}
+.tab button:hover:not([aria-selected="true"]){background:transparent;color:var(--fg)}
+.scheda{border-radius:14px;padding:14px 16px;box-shadow:var(--ombra)}
+details.scheda>summary{cursor:pointer;font-weight:600;list-style:none;display:flex;gap:8px;align-items:center}
+details.scheda>summary::before{content:"\203A";font-size:20px;line-height:1;color:var(--ac);transition:transform .15s}
+details.scheda[open]>summary::before{transform:rotate(90deg)}
+details.scheda>summary::-webkit-details-marker{display:none}
+.av{border-radius:10px;padding:11px 14px}
+.nota{text-align:center;margin-top:18px;font-style:normal}
+.chip{border-color:var(--line2);background:var(--sf);font-weight:550}
+.chip:hover:not([aria-selected="true"]){background:var(--ac-soft)}
+.nucleo{border-radius:14px;padding:12px 14px;background:var(--ac-soft2)}
+.nucleo label{margin:0}
+#azioni{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+#azioni .grande{font-size:17px;padding:14px 20px}
+.salva{align-items:center;gap:12px;margin-top:16px;display:flex}
+.salva button{width:auto;min-width:140px}
+.corpo{display:block}
+.barra{position:sticky;top:0;z-index:20;margin:0 -16px 10px;padding:8px 16px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.barra [role=tablist]{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.barra [role=tablist]::-webkit-scrollbar{display:none}
+.barra button{display:flex;align-items:center;gap:7px;background:var(--sf);color:var(--mu);border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-height:42px;font-size:14.5px;font-weight:550}
+.barra button:hover:not([aria-selected=true]){background:var(--ac-soft);color:var(--fg)}
+.barra button[aria-selected=true]{background:var(--ac);color:#fff;border-color:var(--ac)}
+.barra svg{width:19px;height:19px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:520px){h1{font-size:1.6rem}.barra{margin:0 -12px 8px;padding:8px 12px}.salva button{width:100%}}
+@media (min-width:900px){
+  body{padding-inline:28px}
+  main{padding-top:28px}
+  h1{font-size:2.1rem}
+  .corpo{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;align-items:start;margin-top:8px}
+  .barra{position:sticky;top:20px;margin:0;padding:0;background:none;border:0;backdrop-filter:none}
+  .barra [role=tablist]{flex-direction:column;overflow:visible;gap:4px;background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:var(--ombra)}
+  .barra button{border:0;border-radius:10px;background:transparent;padding:11px 12px;white-space:normal;text-align:left;width:100%;font-size:15px}
+  .barra button[aria-selected=true]{background:var(--ac-soft);color:var(--ac2);box-shadow:inset 3px 0 0 var(--ac)}
+  .barra button[aria-selected=true]:hover{background:var(--ac-soft)}
+  .contenuto{max-width:780px}
+  fieldset{padding:18px 20px 20px}
+  #azioni{flex-direction:row;flex-wrap:wrap}
+  #azioni>.nucleo,#azioni>.ok{flex:1 1 100%}
+  #azioni>button{flex:1 1 260px;width:auto}
+}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
 
@@ -110,7 +177,9 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
   <div class="ante"><b>Anteprima.</b> Fabbisogno, calorie, macro e controlli sono calcolati davvero con le stesse formule dell'app e cambiano con i dati che inserisci. Il piano è un menù di esempio, con le porzioni adattate al tuo fabbisogno: nell'app lo crea l'intelligenza artificiale. I token mostrati sono stime. Nessuna chiamata all'IA e la chiave non lascia questo dispositivo.</div>
 
 
+  <div class="corpo">
   <nav class="barra" aria-label="Sezioni"><div role="tablist" aria-label="Sezioni dell'app" id="barra"></div></nav>
+  <div class="contenuto">
   <div class="persona-att" id="persona-att" hidden><span class="mu">Persona:</span><div class="chips" id="chips2"></div></div>
 
   <div class="sez" data-sez="alimentazione" role="tabpanel">
@@ -135,8 +204,9 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
     </form>
     <div id="az-alimentazione">
       <div id="azioni">
-    <button type="button" class="grande" id="vai">Crea il piano</button>
+    <div class="nucleo" id="nucleo" hidden></div>
       <div class="nucleo pf-box" hidden></div>
+      <button type="button" class="grande" id="vai">Crea il piano</button>
       <button type="button" class="grande sec" id="tutti" style="margin-top:8px">Crea i piani per tutta la famiglia</button>
       <div class="ok" id="msg" role="status"></div>
 
@@ -159,6 +229,14 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
       <ul id="elenco"></ul>
       <div class="riga" style="margin-top:12px"><button type="button" class="sec" id="copia">Copia</button><button type="button" class="sec" id="stampa">Stampa</button></div>
     </div>
+    <fieldset id="espo"><legend>Esporta</legend>
+      <label for="espo-p" id="espo-pl" hidden>Per chi<select id="espo-p"></select></label>
+      <label for="espo-a">Cosa vuoi esportare<select id="espo-a"></select></label>
+      <div class="riga" id="espo-b"></div>
+      <p class="mu" id="espo-m" role="status"></p>
+    </fieldset>
+    <p class="nota">Indicazioni generali, non sostituiscono il parere di medico o dietista.</p>
+  </section>
   </div>
 
   <div class="sez" data-sez="prodotti" role="tabpanel" hidden>
@@ -212,8 +290,6 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
   <fieldset><legend>Famiglia</legend>
     <p class="av att" id="memo" role="alert" hidden>Questo visualizzatore non permette di ricordare i dati: nomi e persone si perdono se ricarichi la pagina.</p>
     <div class="chips" id="chips" role="tablist" aria-label="Persone"></div>
-    <div class="nucleo" id="nucleo" hidden></div>
-    <div class="nucleo pf-box" hidden></div>
     <div class="riga" style="align-items:flex-end">
       <label for="nuovo">Aggiungi una persona<input id="nuovo" placeholder="Nome"></label>
       <button type="button" class="sec" id="agg" style="margin-bottom:6px">Aggiungi</button>
@@ -262,50 +338,47 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
     <div class="sc"><table class="consumi" id="tcons" hidden><thead><tr><th>Compito</th><th>Modello</th><th>Ingresso</th><th>Uscita</th></tr></thead><tbody id="rcons"></tbody></table></div>
     <button type="button" class="sec pic" id="azzera" hidden>Azzera i consumi</button>
   </fieldset>
+    <details class="scheda info-dati">
+      <summary>Dove sono i tuoi dati e quanto sono al sicuro</summary>
+      <p class="mu"><b>Dove sono i dati.</b> Restano su questo dispositivo, cifrati. Si cancellano solo se lo decidi tu.</p>
+      <p class="mu"><b>Sicurezza.</b> La chiave IA non lascia questo dispositivo e non viene mai salvata sul server.</p>
+      <p class="mu"><b>File caricati.</b> Nell'app vera Excel, Word, testo, PDF, JSON, Markdown e PNG li legge l'IA con la tua chiave e non vengono salvati: resta solo ciò che ne ricava.</p>
+    </details>
 
-  </div>
-
-  <div class="sez" data-sez="impostazioni" role="tabpanel" hidden>
-    <fieldset id="espo"><legend>Esporta</legend>
-            <label for="espo-p" id="espo-pl" hidden>Per chi<select id="espo-p"></select></label>
-      <label for="espo-a">Cosa vuoi esportare<select id="espo-a"></select></label>
-      <div class="riga" id="espo-b"></div>
-      <p class="mu" id="espo-m" role="status"></p>
-    </fieldset>
-    <p class="nota">Indicazioni generali, non sostituiscono il parere di medico o dietista.</p>
-  </section>
   </div>
 
   <div class="sez" data-sez="pasti" role="tabpanel" hidden>
-    <div id="az-pasti"></div>
-    <fieldset><legend>Pasti</legend>
+    <fieldset><legend>Quali pasti</legend>
+      <p class="mu">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
       <div class="riga" id="pasti">
         <label class="sp"><input type="checkbox" value="colazione" checked>colazione</label>
         <label class="sp"><input type="checkbox" value="spuntino">spuntino</label>
         <label class="sp"><input type="checkbox" value="pranzo" checked>pranzo</label>
         <label class="sp"><input type="checkbox" value="merenda">merenda</label>
         <label class="sp"><input type="checkbox" value="cena" checked>cena</label>
-      </fieldset>
+      </div>
       <div class="scheda" id="rip"></div>
+    </fieldset>
+    <fieldset><legend>Giorni, tempo e costo</legend>
       <div class="riga">
         <label for="gg">Giorni del piano
           <select id="gg"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option value="7">7 (settimana intera)</option></select>
         </label>
         <label for="min">Minuti per pasto<input id="min" type="number" inputmode="numeric"></label>
         <label for="bud">Budget settimanale (€)<input id="bud" type="number" inputmode="numeric"></label>
-      </fieldset>
-      <p class="mu">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
+      </div>
+    </fieldset>
+    <fieldset><legend>Cosa hai in casa</legend>
       <label for="ing">Ingredienti disponibili (separati da virgola)<input id="ing" autocomplete="off"></label>
-      <label for="fre">Quante volte a settimana, formato alimento:volte (es. pesce:3, legumi:4)<input id="fre" autocomplete="off"></label>
-      <label class="sp" for="fre-t"><input type="checkbox" id="fre-t">Tassativo: le frequenze indicate devono essere rispettate</label>
       <p class="mu">Qui servono ai controlli e alla lista della spesa (gli ingredienti in casa non vanno comprati). Nell'app vera li usa anche l'IA per scegliere i piatti.</p>
     </fieldset>
-    <fieldset><legend>Impostazioni</legend>
-      <p class="mu"><b>Dove sono i dati.</b> Restano su questo dispositivo, cifrati. Si cancellano solo se lo decidi tu.</p>
-      <p class="mu"><b>Sicurezza.</b> La chiave IA non lascia questo dispositivo e non viene mai salvata sul server.</p>
-      <p class="mu"><b>File caricati.</b> Nell'app vera Excel, Word, testo, PDF, JSON, Markdown e PNG li legge l'IA con la tua chiave e non vengono salvati: resta solo ciò che ne ricava.</p>
-      <p class="nota">Indicazioni generali, non sostituiscono il parere di medico o dietista.</p>
+    <fieldset><legend>Quante volte a settimana</legend>
+      <label for="fre">Formato alimento:volte (es. pesce:3, legumi:4)<input id="fre" autocomplete="off"></label>
+      <label class="sp" for="fre-t"><input type="checkbox" id="fre-t">Tassativo: le frequenze indicate devono essere rispettate</label>
     </fieldset>
+    <div id="az-pasti"></div>
+  </div>
+  </div>
   </div>
 </main>
 <script>"use strict";(()=>{var no=Object.defineProperty;var pt=(t,e)=>{for(var o in e)no(t,o,{get:e[o],enumerable:!0})};var Et=["pdf","xlsx","docx","txt"],Tt={pdf:"application/pdf",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",txt:"text/plain;charset=utf-8"},Wt={pdf:"PDF",xlsx:"Excel",docx:"Word",txt:"Testo"},N=t=>String(t).replace(/\r\n?/g,`
@@ -1084,11 +1157,10 @@ function crea(tutti){
   const conflitto=quali.find(m=>m.erroreObbligo);
   if(conflitto){conflitto.fatto=false;$("#msg").textContent=conflitto.nome+": "+conflitto.erroreObbligo;chips();mostra();return}
   vista="piano"; $("#msg").textContent="Piano di esempio di "+giorniN(MEMBRI[att].d)+(giorniN(MEMBRI[att].d)===1?" giorno":" giorni")+", adattato al fabbisogno (nell'app vera lo crea l'IA).";
-  disegnaConsumi(); salvaFam(); chips(); mostra(); $("#ris").scrollIntoView({behavior:"smooth"});
+  disegnaConsumi(); salvaFam(); chips(); mostra(); if(sezioneAtt!=="alimentazione")mostraSezione("alimentazione"); $("#ris").scrollIntoView({behavior:"smooth"});
 }
 /* ---------- Tasto Salva nelle pagine che si possono modificare ---------- */
-document.querySelectorAll(".sez").forEach(s=>{if(s.dataset.sez==="impostazioni")return;
-  const d=document.createElement("div");d.className="riga salva";d.style.cssText="align-items:center;margin-top:12px";
+document.querySelectorAll(".sez").forEach(s=>{  const d=document.createElement("div");d.className="riga salva";d.style.cssText="align-items:center;margin-top:12px";
   d.innerHTML='<button type="button" class="grande" data-salva>Salva</button><span class="mu" role="status"></span>';s.appendChild(d)});
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-salva]");if(!b)return;
   const st=b.parentNode.querySelector("span");
@@ -1162,10 +1234,11 @@ $("#copia").onclick=async()=>{
 };
 
 /* ---------- Sezioni con barra (stesse dell'app: src/components/BarraSezioni.tsx) ---------- */
-const SEZIONI=[["alimentazione","Alimentazione"],["pasti","Pasti"],["prodotti","I tuoi prodotti"],["archivio","Stagione e archivio alimenti"],["profili","Profili e famiglia"],["modelli","Modelli e consumi"],["impostazioni","Impostazioni"]];
+const SEZIONI=[["alimentazione","Alimentazione"],["pasti","Pasti"],["prodotti","I tuoi prodotti"],["archivio","Stagione e archivio alimenti"],["profili","Profili e famiglia"],["modelli","Modelli e consumi"]];
+const IC=Object.fromEntries(Object.entries({alimentazione:"M12 21c-4 0-7-3-7-7 0-3 2-5 4-5 1.3 0 2 .6 3 .6s1.7-.6 3-.6c2 0 4 2 4 5 0 4-3 7-7 7zM12 8.5C12 6 13.5 4 16 3.5",pasti:"M7 3v7a2 2 0 0 0 2 2v9M11 3v7a2 2 0 0 1-2 2M5 3v7M17 21V3c-2 1-3.5 4-3.5 8 0 1.5 1.2 2.5 3.5 2.5",prodotti:"M3 6h18l-2 12H5L3 6zM8 6a4 4 0 0 1 8 0",archivio:"M12 3v18M12 8c0-3 2.5-5 6-5 0 3.5-2 6-6 6M12 14c0-2.5-2-4.5-5-4.5 0 3 1.8 5 5 5",profili:"M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.3M15.5 5.2a3.5 3.5 0 0 1 0 6.6",modelli:"M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"}).map(([k,d])=>[k,'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>']));
 let sezioneAtt="alimentazione";
 try{const s=localStorage.getItem("mangiamo-sez"); if(SEZIONI.some(x=>x[0]===s))sezioneAtt=s}catch(e){}
-$("#barra").innerHTML=SEZIONI.map(([id,n])=>`<button type="button" role="tab" id="bs-${id}" data-sez="${id}" aria-selected="false">${esc(n)}</button>`).join("");
+$("#barra").innerHTML=SEZIONI.map(([id,n])=>`<button type="button" role="tab" id="bs-${id}" data-sez="${id}" aria-selected="false">${IC[id]}<span>${esc(n)}</span></button>`).join("");
 function mostraSezione(id){
   sezioneAtt=id; try{localStorage.setItem("mangiamo-sez",id)}catch(e){}
   document.querySelectorAll(".sez").forEach(d=>d.hidden=d.dataset.sez!==id);
