@@ -262,20 +262,28 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const costoFamiglia = sommaCosti(costiPersone.map((c) => c.r));
   // Senza piano la lista funziona lo stesso, con i soli prodotti aggiunti a mano.
   const vistaAttiva = vista === "piano" && !esito ? "spesa" : vista;
-  // Cosa si può esportare: i piani (della persona o di tutta la famiglia) e la lista della spesa.
-  const personeEsp: PersonaEsportata[] = (vistaAttiva === "famiglia" ? conPiano : esito ? [attivo] : []).map((m) => {
-    const e = m.esito as Esito;
-    return { nome: m.nome, piano: e.piano, obiettivo: e.obiettivo, costo: riepilogoCosto(e.piano, budgetDi(m.dati)), avvisi: e.avvisi };
-  });
-  const inFamiglia = vistaAttiva === "famiglia" && membri.length > 1;
-  const prodottiEsp = (vistaAttiva === "famiglia" ? nucleo : [attivo]).flatMap((m) =>
-    m.dati.prodotti.map((p) => ({ testo: descriviProdotto(p), preso: !!p.preso, ...(inFamiglia ? { di: m.nome } : {}) })));
-  const vociEsp = vistaAttiva === "famiglia" ? spesaFamiglia : esito?.spesa ?? [];
-  const listaEsp: ListaEsportata | undefined = vociEsp.length || prodottiEsp.length ? {
-    titoloVoci: vistaAttiva === "famiglia" ? `Dai piani di ${conPiano.map((m) => m.nome).join(", ")}` : `Dal piano di ${attivo.nome}`,
-    voci: vociEsp, prodotti: prodottiEsp,
-    costo: vistaAttiva === "famiglia" ? (conPiano.length ? `Totale stimato della famiglia: ${formattaEuro(costoFamiglia.settimanale)} a settimana` : undefined) : costoAttivo ? descriviCosto(costoAttivo) : undefined,
-  } : undefined;
+  // Cosa si può esportare: i piani e la lista della spesa, di tutta la famiglia oppure solo della persona attiva.
+  // La scelta non dipende dalla scheda aperta: i file «piano» e «lista della spesa» contengono sempre tutta la famiglia, se si sceglie così.
+  const esportaDi = (quali: Membro[], inFam: boolean): { persone: PersonaEsportata[]; lista?: ListaEsportata } => {
+    const conP = quali.filter((m) => m.esito);
+    const persone: PersonaEsportata[] = conP.map((m) => {
+      const e = m.esito as Esito;
+      return { nome: m.nome, piano: e.piano, obiettivo: e.obiettivo, costo: riepilogoCosto(e.piano, budgetDi(m.dati)), avvisi: e.avvisi };
+    });
+    const prodotti = quali.flatMap((m) => m.dati.prodotti.map((p) => ({ testo: descriviProdotto(p), preso: !!p.preso, ...(inFam ? { di: m.nome } : {}) })));
+    const voci = inFam ? unisciSpesa(conP.map((m) => (m.esito as Esito).spesa)) : (conP[0]?.esito as Esito | undefined)?.spesa ?? [];
+    const costoF = sommaCosti(conP.map((m) => riepilogoCosto((m.esito as Esito).piano, budgetDi(m.dati))));
+    const lista: ListaEsportata | undefined = voci.length || prodotti.length ? {
+      titoloVoci: inFam ? `Dai piani di ${conP.map((m) => m.nome).join(", ")}` : `Dal piano di ${quali[0]?.nome ?? ""}`,
+      voci, prodotti,
+      costo: inFam
+        ? (conP.length ? `Totale stimato della famiglia: ${formattaEuro(costoF.settimanale)} a settimana` : undefined)
+        : conP[0] ? descriviCosto(riepilogoCosto((conP[0].esito as Esito).piano, budgetDi(conP[0].dati))) : undefined,
+    } : undefined;
+    return { persone, lista };
+  };
+  const esportaFamiglia = membri.length > 1 ? esportaDi(nucleo, true) : null;
+  const esportaSingolo = esportaDi([attivo], false);
   const occupato = lavoro !== null;
 
   if (pronto && primoAvvio) {
@@ -500,7 +508,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
               attivoId={vistaAttiva === "famiglia" && !nucleo.some((m) => m.id === attivo.id) ? nucleo[0]?.id ?? attivo.id : attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi}
             />
           )}
-          <Esporta nomeApp={NOME_APP} persone={personeEsp} lista={listaEsp} famiglia={vistaAttiva === "famiglia"} />
+          <Esporta nomeApp={NOME_APP} nomeAttivo={attivo.nome} singolo={esportaSingolo} famiglia={esportaFamiglia} preferisciFamiglia={nucleo.length > 1} />
           <p><i>Indicazioni generali, non sostituiscono il parere di medico o dietista.</i></p>
         </section>
       )}

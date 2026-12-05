@@ -233,6 +233,7 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
     </div>
     <div class="scheda" id="espo">
       <b>Esporta</b>
+      <label for="espo-p" id="espo-pl" hidden>Per chi<select id="espo-p"></select></label>
       <label for="espo-a">Cosa vuoi esportare<select id="espo-a"></select></label>
       <div class="riga" id="espo-b"></div>
       <p class="mu" id="espo-m" role="status"></p>
@@ -777,6 +778,7 @@ function htmlCostoFamiglia(fam){
 }
 const listaCasa=d=>String(d.ing||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
 /** Ingredienti da comprare: somma dei piani; "già in casa" solo se lo è per tutte le persone che lo usano. */
+function voci_(ms){return voci(ms)}
 function voci(ms){
   const tot=new Map();
   ms.forEach(m=>{const casa=listaCasa(m.d); m.giorni.forEach(g=>g.p.forEach(p=>p.i.forEach(([n,q])=>{
@@ -927,31 +929,43 @@ let scaricamenti=null; // funzione di salvataggio di Claude, se questa pagina gi
 $("#espo-a").innerHTML=M.esporta.AMBITI.map(a=>`<option value="${a.id}">${esc(a.nome)}</option>`).join("");
 $("#espo-b").innerHTML=M.esporta.FORMATI.map(f=>`<button type="button" class="sec" data-fmt="${f}">${esc(M.esporta.ETICHETTA_FORMATO[f])}</button>`).join("");
 function datiEsportazione(){
-  const m=MEMBRI[att], fam=nucleoM().filter(x=>x.fatto), conFam=vista==="famiglia", ha=!!m.fatto&&m.giorni.length>0;
-  const persone=(conFam?fam:ha?[m]:[]).map(x=>{
+  // «Per chi»: tutta la famiglia o solo la persona aperta; i file piano e lista della spesa seguono questa scelta, non la scheda aperta
+  const m=MEMBRI[att], nuc=nucleoM(), fam=nuc.filter(x=>x.fatto), pf=nuc.length>1, scelta=$("#espo-p").value||"famiglia", conFam=pf&&scelta!=="singolo", ha=!!m.fatto&&m.giorni.length>0;
+  const quali=conFam?nuc:[m], conP=conFam?fam:(ha?[m]:[]);
+  const persone=conP.map(x=>{
     const fb=fabbisogno(x.d), c=costoDi(x);
     return {nome:x.nome,piano:aPiano(x),...(fb?{obiettivo:{kcal:fb.k,proteineG:fb.P,carboidratiG:fb.C,grassiG:fb.G}}:{}),
       costo:{totale:c.tot,giorni:c.n,settimanale:c.sett,...(c.bud!==undefined?{budget:c.bud,differenza:c.diff}:{})},
       avvisi:controlla(x).map(([g,t])=>({gravita:g,testo:t}))};
   });
-  const voci=(window._voci||[]).map(v=>({nome:v.n,grammi:v.q,giaDisponibile:v.c})), prodotti=window._prodottiEsp||[];
+  const voci=voci_(conP).map(v=>({nome:v.n,grammi:v.q,giaDisponibile:v.c}));
+  const prodotti=quali.flatMap(x=>x.d.prodotti.map(q=>({testo:descrivi(q),preso:!!q.preso,...(conFam?{di:x.nome}:{})})));
   const lista=voci.length||prodotti.length?{
     titoloVoci:conFam?"Dai piani di "+fam.map(x=>x.nome).join(", "):"Dal piano di "+m.nome, voci, prodotti,
     costo:conFam?(fam.length?"Totale stimato della famiglia: "+eur(cent(fam.reduce((a,x)=>a+costoDi(x).sett,0)))+" a settimana":undefined):(ha?M.spesa.descriviCosto((c=>({totale:c.tot,giorni:c.n,settimanale:c.sett,...(c.bud!==undefined?{budget:c.bud,differenza:c.diff}:{})}))(costoDi(m))):undefined),
   }:undefined;
   return {persone,lista,conFam};
 }
+/** Il selettore «Per chi» compare solo se il nucleo ha più persone. */
+function disegnaPerChi(){
+  const nuc=nucleoM(), pf=nuc.length>1, s=$("#espo-p"), prima=s.value;
+  $("#espo-pl").hidden=!pf;
+  s.innerHTML=pf?`<option value="famiglia">Tutta la famiglia (${esc(nuc.filter(x=>x.fatto).map(x=>x.nome).join(", ")||"nessun piano")})</option><option value="singolo">Solo ${esc(MEMBRI[att].nome)}</option>`:"";
+  if(pf&&prima)s.value=prima;
+}
 function aggiornaEsporta(){
+  disegnaPerChi();
   const {persone,lista}=datiEsportazione(), amb=$("#espo-a").value;
   const manca=(amb!=="spesa"&&persone.length===0)?"Crea prima un piano per esportarlo.":(amb==="spesa"&&!lista)?"La lista della spesa è vuota.":"";
   document.querySelectorAll("#espo-b button").forEach(b=>b.disabled=!!manca);
   if(!$("#espo-m").dataset.esito)$("#espo-m").textContent=manca;
 }
+$("#espo-p").addEventListener("change",()=>{delete $("#espo-m").dataset.esito;$("#espo-m").textContent="";aggiornaEsporta()});
 $("#espo-a").addEventListener("change",()=>{delete $("#espo-m").dataset.esito;$("#espo-m").textContent="";aggiornaEsporta()});
 async function esporta(formato){
   const {persone,lista,conFam}=datiEsportazione(), ambito=$("#espo-a").value, data=new Date(), E=M.esporta;
   const conPiano=ambito!=="spesa", conLista=ambito!=="piano";
-  const doc=E.costruisciDocumento({nomeApp:"Mangiamo",data,ambito,persone:conPiano?persone:[],lista:conLista?lista:undefined,famiglia:conFam});
+  const doc=E.costruisciDocumento({nomeApp:"Mangiamo",data,ambito,persone,lista:conLista?lista:undefined,famiglia:conFam});
   const nome=E.nomeFile({nomeApp:"Mangiamo",ambito,persone:persone.map(p=>p.nome),data,formato}), bytes=E.genera(doc,formato);
   const dire=t=>{$("#espo-m").dataset.esito="1";$("#espo-m").textContent=t};
   if(scaricamenti){ // dentro Claude i file si salvano con la funzione apposita
