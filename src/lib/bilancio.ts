@@ -3,6 +3,7 @@ import type { Macro } from "./nutrition";
 import { kcalPerPasto, metabolismoBasale } from "./nutrition";
 import { valutaQualita } from "./qualita";
 import { giornoHa } from "./frequenze";
+import { fuoriStagione, NOME_ZONA } from "./stagione";
 
 export type Avviso = { gravita: "info" | "attenzione" | "grave"; testo: string };
 
@@ -62,6 +63,10 @@ export function analizzaPiano(
 
   // Qualità dei piatti: fonti proteiche sensate, nomi veritieri, dieta rispettata, calorie di ogni giorno.
   avvisi.push(...valutaQualita(piano, { alimentazione: r.alimentazione, kcalGiorno: obiettivo.kcal }));
+
+  // Prodotti di stagione: frutta e verdura fresche fuori stagione.
+  for (const x of fuoriStagione(piano, r).slice(0, 8))
+    avvisi.push({ gravita: "attenzione", testo: `${x.dove}: ${x.prodotto} non è di stagione (${r.stagione}${r.zona ? `, ${NOME_ZONA[r.zona]}` : ""}): scegli un prodotto di stagione.` });
 
   // Frequenze richieste per alimento
   for (const f of r.frequenze) {

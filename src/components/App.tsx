@@ -20,6 +20,7 @@ import { CostoFamiglia, CostoSpesa } from "./CostoSpesa";
 import { descriviCosto, formattaEuro, riepilogoCosto, sommaCosti } from "@/lib/spesa";
 import { inTesto, ripartoPredefinito } from "@/lib/riparto";
 import { descriviProdotto, type ProdottoSpesa } from "@/lib/prodotti";
+import { NOME_ZONA, STAGIONI, ZONE, stagioneCorrente } from "@/lib/stagione";
 import {
   budgetDi, costruisciCorpo, giorniValidi, membriDelNucleo, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
 } from "@/lib/famiglia";
@@ -365,6 +366,21 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <p className="macro">Condizioni di salute (facoltative)</p>
           <Spunte voci={PATOLOGIE} scelte={d.patologie} cambia={(v) => agg("patologie", v)} />
           <label>Esigenze particolari (sport, lavoro, turni…) <input maxLength={300} value={d.esigenze} onChange={(e) => agg("esigenze", e.target.value)} /></label>
+          <label className="spunta"><input type="checkbox" checked={!!d.soloStagione} onChange={(e) => agg("soloStagione", e.target.checked)} />Solo prodotti di stagione (frutta e verdura)</label>
+          <div className="riga">
+            <label>Stagione
+              <select id="stagione" value={d.stagione ?? ""} disabled={!d.soloStagione} onChange={(e) => agg("stagione", e.target.value)}>
+                <option value="">Quella di oggi ({stagioneCorrente()})</option>
+                {STAGIONI.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </label>
+            <label>Zona d'Italia
+              <select id="zona" value={d.zona ?? ""} disabled={!d.soloStagione} onChange={(e) => agg("zona", e.target.value)}>
+                <option value="">Tutta Italia</option>
+                {ZONE.map((z) => <option key={z} value={z}>{NOME_ZONA[z]}</option>)}
+              </select>
+            </label>
+          </div>
         </fieldset>
         <fieldset><legend>Pasti</legend>
           <p className="macro">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>

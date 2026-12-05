@@ -5,6 +5,7 @@ import type { Consumo } from "./modelli";
 import { pulisciProdotti, type ProdottoSpesa } from "./prodotti";
 import { TIPI_PASTO } from "./schema";
 import { ripartoValido, type RipartoTesto } from "./riparto";
+import { STAGIONI, ZONE, stagioneCorrente } from "./stagione";
 
 /** Valori dei campi del modulo di una persona (i numeri restano testo finché non si invia). */
 export type Dati = {
@@ -14,6 +15,9 @@ export type Dati = {
   frequenzeTassative: boolean; // le frequenze devono essere rispettate (obbligo)
   prodotti: ProdottoSpesa[]; // prodotti aggiunti a mano alla lista della spesa
   riparto: RipartoTesto; // percentuali delle calorie per pasto scelte dall'utente (vuoto = quote di partenza)
+  soloStagione: boolean; // solo frutta e verdura di stagione
+  stagione: string; // "" = quella di oggi
+  zona: string; // "" = tutta Italia
   incluso: boolean; // fa parte del piano e della spesa della famiglia (false = escluso dalla selezione)
 };
 
@@ -29,7 +33,7 @@ export type Membro = { id: string; nome: string; dati: Dati; esito: Esito | null
 export const DATI_INIZIALI: Dati = {
   sesso: "uomo", eta: "40", peso: "75", altezza: "175", attivita: "moderata", obiettivo: "mantenere",
   alimentazione: "mediterranea", patologie: [], esigenze: "", kcal: "",
-  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", frequenzeTassative: false, prodotti: [], riparto: {}, incluso: true,
+  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", frequenzeTassative: false, prodotti: [], riparto: {}, soloStagione: false, stagione: "", zona: "", incluso: true,
 };
 
 /** Identificativo UUID v4 (serve anche all'archivio online). */
@@ -77,6 +81,11 @@ export function costruisciCorpo(d: Dati) {
     budgetSettimanaleEuro: num(d.budget),
     frequenze,
     ...(d.frequenzeTassative === true && frequenze.length > 0 ? { frequenzeTassative: true } : {}),
+    ...(d.soloStagione === true ? {
+      soloStagione: true,
+      stagione: (STAGIONI as readonly string[]).includes(d.stagione) ? d.stagione : stagioneCorrente(),
+      ...((ZONE as readonly string[]).includes(d.zona) ? { zona: d.zona } : {}),
+    } : {}),
   };
 }
 

@@ -39,6 +39,10 @@ export const richiestaSchema = z.object({
   })).max(30).default([]),
   // Se vero, le frequenze sono un obbligo e non solo un desiderio.
   frequenzeTassative: z.boolean().optional(),
+  // Solo frutta e verdura di stagione: stagione e zona d'Italia guidano la scelta dell'IA e il controllo del piano.
+  soloStagione: z.boolean().optional(),
+  stagione: z.enum(["primavera", "estate", "autunno", "inverno"]).optional(),
+  zona: z.enum(["nord", "centro", "sud-isole"]).optional(),
 }).superRefine((r, ctx) => {
   // La distribuzione delle calorie, se c'è, riguarda esattamente i pasti scelti.
   if (!r.ripartoPasti) return;
