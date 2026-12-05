@@ -9,6 +9,7 @@ import PannelloIA, { type Registro } from "./PannelloIA";
 import { leggiProtetto, scriviProtetto } from "@/lib/memoria";
 import ListaSpesa from "./ListaSpesa";
 import ScegliPersone from "./ScegliPersone";
+import ArchivioAlimenti from "./ArchivioAlimenti";
 import RipartoPasti from "./RipartoPasti";
 import Esporta from "./Esporta";
 import EditorPasto from "./EditorPasto";
@@ -382,6 +383,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             </label>
           </div>
         </fieldset>
+        <ArchivioAlimenti alimenti={d.alimenti ?? []} cambia={(a) => agg("alimenti", a)} />
         <fieldset><legend>Pasti</legend>
           <p className="macro">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
           <Spunte voci={TIPI_PASTO} scelte={d.pasti} cambia={(v) => {
