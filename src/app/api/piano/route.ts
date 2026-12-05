@@ -10,14 +10,16 @@ import { descriviObblighi, rispettaFrequenze } from "@/lib/frequenze";
 import { verificaGiorno } from "@/lib/giorno";
 import { alimentiRipetuti, pastiUguali } from "@/lib/qualita";
 import { evitaPiattiRipetuti, separaRipetizioni } from "@/lib/ripetizioni";
+import { leggiRichiesta } from "@/lib/protezione";
 
 const MAX_TENTATIVI = 3;
 export const NOTA = "Indicazioni generali, non sostituiscono il parere di medico o dietista.";
 
 export async function POST(req: Request) {
-  const parsed = richiestaSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success)
-    return NextResponse.json({ errore: "Dati non validi", dettagli: parsed.error.flatten() }, { status: 400 });
+  const letta = await leggiRichiesta(req);
+  if ("risposta" in letta) return letta.risposta;
+  const parsed = richiestaSchema.safeParse(letta.corpo);
+  if (!parsed.success) return NextResponse.json({ errore: "Dati non validi" }, { status: 400 });
   const r = parsed.data;
   const { obiettivo, limite } = obiettivoDa(r);
   const chiave = req.headers.get("x-chiave-ia") ?? "";

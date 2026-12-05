@@ -18,8 +18,11 @@ export class ErroreRisposta extends Error {
 export class RispostaTroncata extends ErroreRisposta {}
 export class RispostaNonValida extends ErroreRisposta {}
 
-/** La chiave dell'utente (intestazione) prevale su quella del server. Non viene mai registrata nei log. */
-export function risolviChiave(daUtente: string | null | undefined, daServer = process.env.ANTHROPIC_API_KEY): string {
+/**
+ * La chiave dell'utente (intestazione) prevale su quella del server. Non viene mai registrata nei log.
+ * La chiave di riserva del server si usa SOLO se è abilitata di proposito (USA_CHIAVE_SERVER=true): altrimenti chiunque raggiungesse l'app la userebbe a tue spese.
+ */
+export function risolviChiave(daUtente: string | null | undefined, daServer = process.env.USA_CHIAVE_SERVER === "true" ? process.env.ANTHROPIC_API_KEY : undefined): string {
   const k = (daUtente ?? "").trim() || (daServer ?? "").trim();
   if (!k) throw new ChiaveMancante("Chiave IA mancante");
   if (k.length > 300 || /\s/.test(k)) throw new ChiaveNonValida("Formato della chiave non valido");

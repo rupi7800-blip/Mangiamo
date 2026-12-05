@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { archivioOnline, type Archivio } from "@/lib/archivio";
+import { cifra, decifra, derivaChiave, MIN_PASSPHRASE } from "@/lib/cifratura";
+import { cancellaChiave, cancellaChiaviFamiglia, chiaveFamiglia, ricordaChiaveFamiglia } from "@/lib/portachiavi";
 
-type Famiglia = { id: string; nome: string; codice_invito: string; ruolo: string };
+type Famiglia = { id: string; nome: string; codice_invito: string; ruolo: string; verifica: string | null };
 type Membro = { utente_id: string; nome: string | null; ruolo: string; sono_io: boolean };
 
 function messaggio(e: unknown): string {
@@ -114,6 +116,78 @@ function ScegliFamiglia({ elenco, scegli, ricarica }: { elenco: Famiglia[]; sceg
   );
 }
 
+const TESTO_VERIFICA = "mangiamo-ok";
+
+/**
+ * Passphrase della famiglia. I dati di salute si cifrano nel browser con una chiave derivata da questa frase: il servizio online
+ * non la conosce e non può leggere i dati. Chi non la ha non legge niente, nemmeno con il codice di invito.
+ */
+function Passphrase({ famiglia, pronta, indietro, ricarica }: {
+  famiglia: Famiglia; pronta: (k: CryptoKey) => void; indietro: () => void; ricarica: () => Promise<void>;
+}) {
+  const nuova = famiglia.verifica === null;
+  const [frase, setFrase] = useState("");
+  const [conferma, setConferma] = useState("");
+  const [msg, setMsg] = useState("");
+  const [lavoro, setLavoro] = useState(false);
+  const [azzera, setAzzera] = useState(false);
+
+  async function invia(e: React.FormEvent) {
+    e.preventDefault(); if (!supabase) return;
+    setMsg("");
+    if (nuova && frase.length < MIN_PASSPHRASE) { setMsg(`Scegli una frase di almeno ${MIN_PASSPHRASE} caratteri.`); return; }
+    if (nuova && frase !== conferma) { setMsg("Le due frasi non coincidono."); return; }
+    setLavoro(true);
+    try {
+      const k = await derivaChiave(frase, famiglia.id);
+      if (nuova) {
+        const { data, error } = await supabase.rpc("imposta_verifica", { p_famiglia: famiglia.id, p_verifica: await cifra(TESTO_VERIFICA, k, `verifica:${famiglia.id}`) });
+        if (error) throw error;
+        if (data === false) { await ricarica(); setMsg("Qualcun altro ha appena scelto la passphrase: inserisci quella."); setLavoro(false); return; }
+      } else {
+        let giusta = false;
+        try { giusta = (await decifra(famiglia.verifica as string, k, `verifica:${famiglia.id}`)) === TESTO_VERIFICA; } catch { giusta = false; }
+        if (!giusta) { setMsg("Passphrase non corretta."); setLavoro(false); return; }
+      }
+      try { await ricordaChiaveFamiglia(famiglia.id, k); } catch { /* resta solo in questa sessione */ }
+      pronta(k);
+    } catch (x) { setMsg(messaggio(x)); setLavoro(false); }
+  }
+  async function ripartiDaZero() {
+    if (!supabase) return;
+    setLavoro(true); setMsg("");
+    const { error } = await supabase.rpc("azzera_cifratura", { p_famiglia: famiglia.id });
+    if (error) setMsg(messaggio(error)); else { await cancellaChiave(`famiglia:${famiglia.id}`).catch(() => {}); await ricarica(); setAzzera(false); }
+    setLavoro(false);
+  }
+
+  return (
+    <form onSubmit={invia}>
+      <fieldset><legend>{nuova ? "Scegli la passphrase della famiglia" : "Passphrase della famiglia"}</legend>
+        <p className="macro">
+          {nuova
+            ? "I dati di salute (peso, patologie, piani) vengono cifrati su questo dispositivo prima di essere inviati: il servizio online non può leggerli. Scegli una frase lunga e dalla alle altre persone insieme al codice di invito. Se la perdi i dati non si possono recuperare."
+            : "Inserisci la frase scelta per questa famiglia. Serve una sola volta su ogni dispositivo."}
+        </p>
+        <label>Passphrase <input type="password" autoComplete="off" required minLength={nuova ? MIN_PASSPHRASE : 1} value={frase} onChange={(e) => setFrase(e.target.value)} /></label>
+        {nuova && <label>Ripeti la passphrase <input type="password" autoComplete="off" required value={conferma} onChange={(e) => setConferma(e.target.value)} /></label>}
+        <button className="invio" disabled={lavoro || !frase}>{lavoro ? "Un attimo…" : nuova ? "Imposta la passphrase" : "Sblocca"}</button>
+        <button type="button" className="invio sec" style={{ marginTop: 8 }} onClick={indietro}>Indietro</button>
+        {msg && <p className="avviso grave" role="alert">{msg}</p>}
+        {!nuova && famiglia.ruolo === "admin" && (
+          <div style={{ marginTop: 12 }}>
+            {azzera
+              ? <><p className="avviso attenzione" role="alert">Attenzione: si cancellano tutte le persone e i piani di questa famiglia e si sceglie una nuova passphrase. Non si può annullare.</p>
+                  <button type="button" className="sec pic" disabled={lavoro} onClick={ripartiDaZero}>Sì, cancella e riparti da zero</button>{" "}
+                  <button type="button" className="sec pic" onClick={() => setAzzera(false)}>No</button></>
+              : <button type="button" className="sec pic" onClick={() => setAzzera(true)}>Ho dimenticato la passphrase</button>}
+          </div>
+        )}
+      </fieldset>
+    </form>
+  );
+}
+
 /** Gestisce accesso e famiglia; quando pronti mostra l'app con l'archivio condiviso. */
 export default function Cloud({ children }: { children: (archivio: Archivio, testa: React.ReactNode, nomeUtente: string) => React.ReactNode }) {
   const [sessione, setSessione] = useState<Session | null | undefined>(undefined);
@@ -124,6 +198,7 @@ export default function Cloud({ children }: { children: (archivio: Archivio, tes
   const [cambiaNome, setCambiaNome] = useState(false);
   const [rinominaFam, setRinominaFam] = useState(false);
   const [persone, setPersone] = useState<Membro[]>([]);
+  const [chiaveFam, setChiaveFam] = useState<CryptoKey | null | undefined>(undefined); // undefined = sto cercando sul dispositivo
 
   const idUtente = sessione?.user.id;
   useEffect(() => {
@@ -159,11 +234,19 @@ export default function Cloud({ children }: { children: (archivio: Archivio, tes
     return () => data.subscription.unsubscribe();
   }, []);
 
-  const archivio = useMemo(() => (scelta && supabase ? archivioOnline(supabase, scelta.id) : null), [scelta?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // La chiave della famiglia, se questo dispositivo la conosce già (non esportabile, nel portachiavi del browser).
+  useEffect(() => {
+    setChiaveFam(undefined);
+    if (!idFamiglia) return;
+    let vivo = true;
+    chiaveFamiglia(idFamiglia).then((k) => { if (vivo) setChiaveFam(k); });
+    return () => { vivo = false; };
+  }, [idFamiglia]);
+  const archivio = useMemo(() => (scelta && supabase && chiaveFam ? archivioOnline(supabase, scelta.id, chiaveFam) : null), [scelta?.id, chiaveFam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function caricaFamiglie() {
     if (!supabase) return;
-    const { data } = await supabase.from("membri_famiglia").select("ruolo, famiglie(id,nome,codice_invito)");
+    const { data } = await supabase.from("membri_famiglia").select("ruolo, famiglie(id,nome,codice_invito,verifica)");
     const elenco: Famiglia[] = (data ?? []).flatMap((r: any) => r.famiglie ? [{ ...r.famiglie, ruolo: r.ruolo }] : []);
     setFamiglie(elenco);
     setScelta((cur) => (cur && elenco.find((f) => f.id === cur.id)) || (elenco.length === 1 ? elenco[0] : null));
@@ -183,12 +266,19 @@ export default function Cloud({ children }: { children: (archivio: Archivio, tes
     </fieldset></Guscio>
   );
   if (!scelta) return <Guscio><ScegliFamiglia elenco={famiglie} scegli={setScelta} ricarica={caricaFamiglie} /></Guscio>;
+  if (chiaveFam === undefined) return <Guscio><p>Un attimo…</p></Guscio>;
+  if (chiaveFam === null) return (
+    <Guscio><Passphrase famiglia={scelta} pronta={setChiaveFam} indietro={() => setScelta(null)} ricarica={caricaFamiglie} /></Guscio>
+  );
 
+  // «Blocca»: questo dispositivo dimentica la chiave della famiglia e chiede di nuovo la passphrase.
+  const cancellaChiavi = () => cancellaChiaviFamiglia().catch(() => {});
   const testa = (
     <div className="scheda">
       {rinominaFam
         ? <ChiediNome etichetta="Nome della famiglia" iniziale={scelta.nome} invia={salvaNomeFamiglia} annulla={() => setRinominaFam(false)} />
         : <b>{scelta.nome} {scelta.ruolo === "admin" && <button type="button" className="sec pic" onClick={() => setRinominaFam(true)}>Cambia nome</button>}</b>}
+      <div className="macro">Dati di salute cifrati: li legge solo chi conosce la passphrase, non il servizio online.</div>
       <div className="macro">Codice di invito: <b>{scelta.codice_invito}</b>{" "}
         <button type="button" className="sec pic" onClick={async () => { try { await navigator.clipboard.writeText(scelta.codice_invito); setCopiato(true); } catch {} }}>{copiato ? "Copiato" : "Copia"}</button>
       </div>
@@ -201,7 +291,9 @@ export default function Cloud({ children }: { children: (archivio: Archivio, tes
       <div className="riga" style={{ marginTop: 8 }}>
         {!cambiaNome && <button type="button" className="sec pic" onClick={() => setCambiaNome(true)}>Cambia il mio nome</button>}
         {famiglie.length > 1 && <button type="button" className="sec pic" onClick={() => setScelta(null)}>Cambia famiglia</button>}
-        <button type="button" className="sec pic" onClick={() => supabase!.auth.signOut()}>Esci</button>
+        <button type="button" className="sec pic" onClick={async () => { await cancellaChiavi(); setChiaveFam(null); }}>Blocca</button>
+        {scelta.ruolo === "admin" && <button type="button" className="sec pic" onClick={async () => { await supabase!.rpc("rigenera_codice", { p_famiglia: scelta.id }); await caricaFamiglie(); }}>Nuovo codice di invito</button>}
+        <button type="button" className="sec pic" onClick={async () => { await cancellaChiaviFamiglia().catch(() => {}); supabase!.auth.signOut(); }}>Esci</button>
       </div>
     </div>
   );

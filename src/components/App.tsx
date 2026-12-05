@@ -6,6 +6,7 @@ import type { Archivio } from "@/lib/archivio";
 import { sommaConsumo, type Consumi, type Scelte } from "@/lib/modelli";
 import { riepilogoFabbisogno } from "@/lib/fabbisogno";
 import PannelloIA, { type Registro } from "./PannelloIA";
+import { leggiProtetto, scriviProtetto } from "@/lib/memoria";
 import ListaSpesa from "./ListaSpesa";
 import ScegliPersone from "./ScegliPersone";
 import RipartoPasti from "./RipartoPasti";
@@ -57,6 +58,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const [attivoId, setAttivoId] = useState("");
   const [pronto, setPronto] = useState(false);
   const [erroreArchivio, setErroreArchivio] = useState("");
+  const [inChiaro, setInChiaro] = useState(false); // il browser non permette di cifrare i dati salvati sul dispositivo
   const [primoAvvio, setPrimoAvvio] = useState(false);
   const [primoNome, setPrimoNome] = useState(nomeIniziale ?? "");
   const [nuovoNome, setNuovoNome] = useState("");
@@ -74,7 +76,12 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const ultimoSalvato = useRef("");
   useEffect(() => {
     setMemoriaOk(memoriaDisponibile());
-    const k = leggi(CHIAVE); if (k) { setChiave(k); setSalvata(k); }
+    // La chiave IA sta nel browser solo cifrata. Una chiave salvata in chiaro da una versione precedente si legge e si rimette subito cifrata.
+    leggiProtetto(CHIAVE).then((k) => {
+      if (!k) return;
+      setChiave((cur) => cur || k); setSalvata(k);
+      if (!(leggi(CHIAVE) ?? "").startsWith("enc1:")) scriviProtetto(CHIAVE, k, { soloCifrato: true });
+    });
     setScelte(leggiJson<Scelte>(MODELLI, {})); setRegistro(leggiJson<Registro>(CONSUMI, {}));
     let vivo = true;
     const carica = async () => {
@@ -103,7 +110,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     if (istantanea === ultimoSalvato.current) return;
     daSalvare.current = true;
     const t = setTimeout(async () => {
-      try { await archivio.salva(membri); ultimoSalvato.current = istantanea; setErroreArchivio(""); }
+      try { await archivio.salva(membri); ultimoSalvato.current = istantanea; setErroreArchivio(""); setInChiaro(archivio.cifratura?.() === "chiaro"); }
       catch { setErroreArchivio("Salvataggio non riuscito: le modifiche restano qui e riprovo alla prossima modifica."); }
       finally { daSalvare.current = false; }
     }, 700);
@@ -131,11 +138,12 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const riep = riepilogoFabbisogno(d);
   const salvaChiave = () => {
     const v = chiave.trim(); if (!v) return;
-    scrivi(CHIAVE, v);
-    if (leggi(CHIAVE) === v) { setSalvata(v); setEsitoChiave("Chiave salvata su questo dispositivo."); }
-    else setEsitoChiave("Il browser non ha permesso di salvarla: dovrai riscriverla ogni volta.");
+    scriviProtetto(CHIAVE, v, { soloCifrato: true }).then((r) => {
+      if (r === "cifrato") { setSalvata(v); setEsitoChiave("Chiave salvata, cifrata, su questo dispositivo."); }
+      else setEsitoChiave("Il browser non permette di salvarla in modo sicuro: dovrai riscriverla ogni volta.");
+    });
   };
-  const rimuoviChiave = () => { scrivi(CHIAVE, null); setChiave(""); setSalvata(""); setEsitoChiave("Chiave rimossa da questo dispositivo."); };
+  const rimuoviChiave = () => { scriviProtetto(CHIAVE, null); setChiave(""); setSalvata(""); setEsitoChiave("Chiave rimossa da questo dispositivo."); };
   async function interpretaIngredienti() {
     if (!d.ingredienti.trim() || inCorso.current) return;
     if (!chiave.trim()) { setErrore("Inserisci prima la tua chiave IA."); return; }
@@ -162,6 +170,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   };
   const azzeraConsumi = () => { setRegistro({}); scrivi(CONSUMI, null); };
   const intestazioni = (): Record<string, string> => ({
+    "content-type": "application/json",
     ...(chiave.trim() ? { "x-chiave-ia": chiave.trim() } : {}),
     ...(Object.keys(scelte).length ? { "x-modelli": JSON.stringify(scelte) } : {}),
   });
@@ -290,6 +299,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       <p>Piano alimentare per te e per la tua famiglia: lo prepara l'intelligenza artificiale, lo controlla il sistema.</p>
       {testa}
       {erroreArchivio && <p className="avviso attenzione" role="alert">{erroreArchivio}</p>}
+      {inChiaro && <p className="avviso attenzione" role="alert">Questo browser non permette di cifrare i dati: restano in chiaro su questo dispositivo. Usa un browser aggiornato e una pagina sicura (https).</p>}
 
       <fieldset><legend>Chiave IA</legend>
         <label>La tua chiave API Anthropic
@@ -300,10 +310,10 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <button type="button" className="sec pic" onClick={rimuoviChiave} disabled={!salvata && !chiave}>Rimuovi</button>
         </div>
         <p className="macro" role="status">
-          {esitoChiave || (salvata && chiave.trim() === salvata ? "Chiave salvata su questo dispositivo." : chiave.trim() ? "Chiave non ancora salvata: premi «Salva chiave» per ritrovarla la prossima volta." : "Nessuna chiave salvata.")}
+          {esitoChiave || (salvata && chiave.trim() === salvata ? "Chiave salvata, cifrata, su questo dispositivo." : chiave.trim() ? "Chiave non ancora salvata: premi «Salva chiave» per ritrovarla la prossima volta." : "Nessuna chiave salvata.")}
         </p>
         {!memoriaOk && <p className="avviso attenzione" role="alert">Questo browser non permette di ricordare la chiave (navigazione privata o dati bloccati): dovrai riscriverla ogni volta.</p>}
-        <p className="macro">La chiave resta nel tuo browser e viene inviata solo per creare il piano. Non viene salvata sul server.
+        <p className="macro">La chiave resta nel tuo browser, cifrata, e viene inviata solo per creare il piano. Non viene salvata sul server.
           Puoi crearla su console.anthropic.com.</p>
       </fieldset>
 

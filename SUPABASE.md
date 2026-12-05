@@ -30,3 +30,7 @@ Nota: nel piano gratuito un progetto inattivo per circa una settimana viene mess
 ## Nomi
 - Ogni utente sceglie il proprio nome al primo accesso e lo può cambiare. Gli altri della famiglia vedono quel nome, mai l'email.
 - Le persone del piano (anche i figli) hanno il nome che scrivi tu; chi ha creato la famiglia può cambiarne il nome.
+
+## Cifratura end-to-end (migrazione 0003)
+Applica anche `supabase/migrations/0003_cifratura.sql`. Aggiunge la verifica della passphrase alla famiglia, le funzioni `imposta_verifica` e `azzera_cifratura`, il codice di invito di 20 caratteri e il limite di 12 persone senza corse.
+Nome, dati ed esito delle persone si cifrano nel browser: nel database ci sono solo testi `enc1:...`. Le righe salvate prima della migrazione si leggono ancora e vengono rimesse cifrate al primo accesso con la passphrase. Dettagli in `SICUREZZA.md`.

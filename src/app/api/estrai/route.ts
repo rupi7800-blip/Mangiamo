@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { leggiRichiesta } from "@/lib/protezione";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { modello, scelteDaIntestazione } from "@/lib/modelli";
@@ -8,7 +9,9 @@ const corpoSchema = z.object({ testo: z.string().trim().min(1).max(MAX_TESTO_EST
 
 /** Legge un testo libero ("due uova e 150 g di yogurt greco") con il modello economico. */
 export async function POST(req: Request) {
-  const parsed = corpoSchema.safeParse(await req.json().catch(() => null));
+  const letta = await leggiRichiesta(req);
+  if ("risposta" in letta) return letta.risposta;
+  const parsed = corpoSchema.safeParse(letta.corpo);
   if (!parsed.success) return NextResponse.json({ errore: `Scrivi da 1 a ${MAX_TESTO_ESTRAZIONE} caratteri.` }, { status: 400 });
   try {
     const scelte = scelteDaIntestazione(req.headers.get("x-modelli"));

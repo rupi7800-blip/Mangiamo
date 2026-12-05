@@ -5,3 +5,13 @@ node_modules
 next-env.d.ts
 *.tsbuildinfo
 .claude/worktrees
+
+# Segreti: non vanno mai nel repository
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+credentials*.json
+.claude/settings.local.json
+.npmrc

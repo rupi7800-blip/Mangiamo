@@ -1,3 +1,4 @@
+import { nuovaChiaveLocale } from "./cifratura";
 import { describe, expect, it } from "vitest";
 import { MAX_PRODOTTI, aggiungiProdotto, descriviProdotto, preparaProdotto, pulisciProdotti, testoSpesa, type ProdottoSpesa } from "./prodotti";
 import { DATI_INIZIALI, leggiFamiglia, nuovoMembro } from "./famiglia";
@@ -85,7 +86,7 @@ describe("i prodotti viaggiano con la persona", () => {
   it("online: letti e puliti dall'archivio condiviso", async () => {
     const righe = [{ id: "a", nome: "Anna", dati: { prodotti: [{ id: "p1", nome: "caffè" }, { id: "p2" }] }, esito: null }, { id: "b", nome: "Luca", dati: {}, esito: null }];
     const db: any = { from: () => ({ select: () => ({ eq: () => ({ order: async () => ({ data: righe, error: null }) }) }) }) };
-    const [a, b] = await archivioOnline(db, "fam").carica();
+    const [a, b] = await archivioOnline(db, "fam", await nuovaChiaveLocale()).carica();   // righe vecchie, in chiaro: si leggono ancora
     expect(a.dati.prodotti.map((p) => p.nome)).toEqual(["caffè"]);
     expect(b.dati.prodotti).toEqual([]);
   });
