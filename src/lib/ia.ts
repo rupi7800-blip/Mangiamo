@@ -2,6 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { giorniAttesi, type VincoliGiorno } from "./frequenze";
 import { CATEGORIE } from "./qualita";
+import { regolaStagione } from "./stagione";
+import { regolaArchivio } from "./alimenti";
 export { giorniAttesi };
 import { GIORNI_SETTIMANA, pastoSchema, pianoSchema, type Piano, type Richiesta } from "./schema";
 import { MAX_TOKEN, maxTokenPiano, modello, type Compito, type Consumo, type Scelte } from "./modelli";
@@ -88,6 +90,8 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
         : `OBBLIGATORIO: "${f.alimento}" deve comparire in esattamente ${n} ${n === 1 ? "giorno" : "giorni"} su ${r.giorni} del piano, né di più né di meno, ` +
           `in giorni ben distanziati scelti da te (come ingrediente principale di un piatto adatto, mai come aggiunta a un piatto già scelto) e in nessun altro giorno (condizione non negoziabile).`;
     }),
+    regolaStagione(r),
+    regolaArchivio(r.archivioAlimenti),
     r.frequenzeTassative ? gerarchiaObblighi(r) : "",
     r.frequenze.some((f) => /^legum[ei]$/i.test(f.alimento.trim())) ? ELENCO_LEGUMI : "",
     avvisiPrecedenti.length
