@@ -22,6 +22,7 @@ export type Dati = {
   soloStagione: boolean; // solo frutta e verdura di stagione
   stagione: string; // "" = quella di oggi
   zona: string; // "" = tutta Italia
+  pastiFamiglia: string; // "diversi" | "uguali" | "quantita": come si preparano i pasti per più persone (vale per tutta la famiglia)
   incluso: boolean; // fa parte del piano e della spesa della famiglia (false = escluso dalla selezione)
 };
 
@@ -37,7 +38,7 @@ export type Membro = { id: string; nome: string; dati: Dati; esito: Esito | null
 export const DATI_INIZIALI: Dati = {
   sesso: "uomo", eta: "40", peso: "75", altezza: "175", attivita: "moderata", obiettivo: "mantenere",
   alimentazione: "mediterranea", patologie: [], esigenze: "", kcal: "",
-  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", frequenzeTassative: false, prodotti: [], riparto: {}, alimenti: [], pianiEsempio: [], soloStagione: false, stagione: "", zona: "", incluso: true,
+  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", frequenzeTassative: false, prodotti: [], riparto: {}, alimenti: [], pianiEsempio: [], soloStagione: false, stagione: "", zona: "", pastiFamiglia: "diversi", incluso: true,
 };
 
 /** Identificativo UUID v4 (serve anche all'archivio online). */

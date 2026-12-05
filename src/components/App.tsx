@@ -19,6 +19,9 @@ import { aggiungiProdotto, preparaProdotto } from "@/lib/prodotti";
 import type { RisultatoImportazione } from "@/lib/importa";
 import RipartoPasti from "./RipartoPasti";
 import Esporta from "./Esporta";
+import ScegliPasti from "./ScegliPasti";
+import PulsanteSalva from "./PulsanteSalva";
+import { derivaEsito, modoPasti, type ModoPasti } from "@/lib/pasti-famiglia";
 import EditorPasto from "./EditorPasto";
 import { aggiungiPasto, daPasto, pastoVuoto, tipoProposto, togliPastoDelUtente, type Pasto } from "@/lib/pasto-utente";
 import { ricalcolaEsito } from "@/lib/ricalcolo";
@@ -146,6 +149,17 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     return () => { document.removeEventListener("visibilitychange", subito); window.removeEventListener("pagehide", subito); };
   }, [archivio]);
   useEffect(() => { if (attivoId) scrivi(ATTIVO, attivoId); }, [attivoId]);
+  // Tasto «Salva»: salva subito, senza aspettare il salvataggio automatico.
+  const [statoSalva, setStatoSalva] = useState<{ tipo: "" | "lavoro" | "ok" | "errore"; testo: string }>({ tipo: "", testo: "" });
+  const salvaOra = async () => {
+    setStatoSalva({ tipo: "lavoro", testo: "" });
+    const attuali = membriRef.current, istantanea = JSON.stringify(attuali);
+    try {
+      await archivio.salva(attuali); ultimoSalvato.current = istantanea; setErroreArchivio(""); setInChiaro(archivio.cifratura?.() === "chiaro");
+      setStatoSalva({ tipo: "ok", testo: `Salvato alle ${new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}.` });
+    } catch { setStatoSalva({ tipo: "errore", testo: "Salvataggio non riuscito: le modifiche restano qui, riprova." }); }
+  };
+  const tastoSalva = <PulsanteSalva salva={salvaOra} stato={statoSalva} />;
   // Ricorda l'ultima sezione aperta.
   useEffect(() => { const x = leggi(SEZIONE); if (èSezione(x)) setSezioneStato(x); }, []);
   const vaiA = (x: Sezione) => { setSezioneStato(x); scrivi(SEZIONE, x); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); };
@@ -199,6 +213,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const scelti = sceltaPersone || nucleo.length < membri.length;
   const includi = (id: string, incluso: boolean) => modifica(id, (m) => ({ ...m, dati: { ...m.dati, incluso } }));
   const tuttoIlNucleo = () => { setSceltaPersone(false); setMembri((p) => p.map((m) => (m.dati.incluso === false ? { ...m, dati: { ...m.dati, incluso: true } } : m))); };
+  const modoFam = modoPasti(membri);
+  const scegliModo = (m: ModoPasti) => setMembri((p) => p.map((x) => ({ ...x, dati: { ...x.dati, pastiFamiglia: m } })));
   const agg = <K extends keyof Dati>(campo: K, v: Dati[K]) => modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, [campo]: v } }));
 
   function aggiungi(e: React.FormEvent) {
@@ -215,17 +231,18 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const scegli = (id: string) => { setEditor(null); setAttivoId(id); setConferma(false); setErrore(""); setPresi([]); };
 
   /** Crea il piano di una persona. Restituisce false se c'è stato un errore. */
-  async function creaPer(m: Membro): Promise<boolean> {
+  async function creaPer(m: Membro): Promise<Esito | null> {
     const corpo = costruisciCorpo(m.dati);
     setLavoro(m.id);
     try {
       const res = await fetch("/api/piano", { method: "POST", headers: intestazioni(), body: JSON.stringify(corpo) });
       const dati = await res.json();
-      if (!res.ok) { setErrore(`${m.nome}: ${dati.errore || "Errore"}`); return false; }
+      if (!res.ok) { setErrore(`${m.nome}: ${dati.errore || "Errore"}`); return null; }
       registra(dati.consumi);
-      modifica(m.id, (x) => ({ ...x, esito: { ...dati, richiesta: corpo } }));
-      return true;
-    } catch { setErrore("Connessione non riuscita."); return false; }
+      const nuovo = { ...dati, richiesta: corpo } as Esito;
+      modifica(m.id, (x) => ({ ...x, esito: nuovo }));
+      return nuovo;
+    } catch { setErrore("Connessione non riuscita."); return null; }
     finally { setLavoro(null); }
   }
 
@@ -235,7 +252,18 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     setEditor(null);
     inCorso.current = true; setErrore(""); setPresi([]);
     try {
-      for (const m of tutti ? nucleo : [attivo]) if (!(await creaPer(m))) break;
+      const modo = modoPasti(membri);
+      if (tutti && modo !== "diversi" && nucleo.length > 1) {
+        // Pasti uguali: l'IA prepara un solo piano (sulla persona attiva, se è nel nucleo) e per gli altri si adattano le quantità.
+        const rif = nucleo.find((m) => m.id === attivo.id) ?? nucleo[0];
+        const base = await creaPer(rif);
+        if (base) for (const m of nucleo) {
+          if (m.id === rif.id) continue;
+          const e = derivaEsito(base, m, modo);
+          if (!e) { setErrore(`${m.nome}: controlla i dati del profilo.`); break; }
+          modifica(m.id, (x) => ({ ...x, esito: e }));
+        }
+      } else for (const m of tutti ? nucleo : [attivo]) if (!(await creaPer(m))) break;
       setVista("piano");
     } finally { inCorso.current = false; }
   }
@@ -397,6 +425,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         <button className="invio" disabled={occupato || d.pasti.length === 0}>
           {lavoro === attivo.id ? "Preparo il piano…" : `Crea il piano per ${attivo.nome}`}
         </button>
+        {membri.length > 1 && <ScegliPasti id="crea" modo={modoFam} cambia={scegliModo} />}
         {membri.length > 1 && (
           <button type="button" className="invio sec" style={{ marginTop: 8 }} disabled={occupato || nucleo.length === 0 || nucleo.some((m) => m.dati.pasti.length === 0)} onClick={() => crea(true)}>
             {occupato && lavoro !== "pasto" ? "Preparo i piani…" : scelti ? `Crea i piani per le persone scelte (${nucleo.length})` : "Crea i piani per tutta la famiglia"}
@@ -478,6 +507,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <p><i>Indicazioni generali, non sostituiscono il parere di medico o dietista.</i></p>
         </section>
       )}
+        {tastoSalva}
       </>)}
 
       {sezione === "pasti" && (
@@ -511,12 +541,14 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         <button className="invio" disabled={occupato || d.pasti.length === 0}>
           {lavoro === attivo.id ? "Preparo il piano…" : `Crea il piano per ${attivo.nome}`}
         </button>
+        {membri.length > 1 && <ScegliPasti id="crea" modo={modoFam} cambia={scegliModo} />}
         {membri.length > 1 && (
           <button type="button" className="invio sec" style={{ marginTop: 8 }} disabled={occupato || nucleo.length === 0 || nucleo.some((m) => m.dati.pasti.length === 0)} onClick={() => crea(true)}>
             {occupato && lavoro !== "pasto" ? "Preparo i piani…" : scelti ? `Crea i piani per le persone scelte (${nucleo.length})` : "Crea i piani per tutta la famiglia"}
           </button>
         )}
         {errore && <p className="avviso grave" role="alert">{errore}</p>}
+        {tastoSalva}
         </form>
       )}
 
@@ -529,6 +561,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <ListaSpesa famiglia={false} voci={[]} titoloVoci="" persone={membri.map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
             attivoId={attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi} />
         </fieldset>
+        {tastoSalva}
       </>)}
 
       {sezione === "archivio" && (<>
@@ -553,6 +586,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         <CaricaFile tipo="alimenti" titolo={`Carica un archivio di alimenti (${attivo.nome})`}
           aiuto="Carica un elenco di alimenti (con la stagione, se la indichi): l'IA li legge e li aggiunge all'archivio, da usare per creare i pasti."
           intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviAlimenti(attivo.id)} />
+        {tastoSalva}
       </>)}
 
       {sezione === "profili" && (<>
@@ -568,6 +602,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <button className="sec" type="submit">Aggiungi</button>
         </form>
         {membri.length > 1 && <ScegliPersone id="famiglia" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
+        {membri.length > 1 && <ScegliPasti id="famiglia" modo={modoFam} cambia={scegliModo} />}
         <p className="macro">{archivio.condiviso ? "I dati sono condivisi con le persone della tua famiglia che hanno un accesso." : "I dati restano su questo dispositivo."} Ogni persona ha il proprio profilo, la propria alimentazione e il proprio piano.</p>
       </fieldset>
 
@@ -601,6 +636,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           </button>
         )}
         {testa}
+        {tastoSalva}
       </>)}
 
       {sezione === "modelli" && (<>
@@ -621,6 +657,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       </fieldset>
 
       <PannelloIA scelte={scelte} cambia={cambiaScelte} registro={registro} azzera={azzeraConsumi} />
+        {tastoSalva}
       </>)}
 
       {sezione === "impostazioni" && (

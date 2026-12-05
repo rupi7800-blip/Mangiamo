@@ -136,6 +136,7 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
     <div id="az-alimentazione">
       <div id="azioni">
     <button type="button" class="grande" id="vai">Crea il piano</button>
+      <div class="nucleo pf-box" hidden></div>
       <button type="button" class="grande sec" id="tutti" style="margin-top:8px">Crea i piani per tutta la famiglia</button>
       <div class="ok" id="msg" role="status"></div>
 
@@ -212,6 +213,7 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
     <p class="av att" id="memo" role="alert" hidden>Questo visualizzatore non permette di ricordare i dati: nomi e persone si perdono se ricarichi la pagina.</p>
     <div class="chips" id="chips" role="tablist" aria-label="Persone"></div>
     <div class="nucleo" id="nucleo" hidden></div>
+    <div class="nucleo pf-box" hidden></div>
     <div class="riga" style="align-items:flex-end">
       <label for="nuovo">Aggiungi una persona<input id="nuovo" placeholder="Nome"></label>
       <button type="button" class="sec" id="agg" style="margin-bottom:6px">Aggiungi</button>
@@ -421,7 +423,7 @@ const TIT={estrazione:"Lettura degli alimenti",piano:"Piani e cambio pasto",revi
 const $=s=>document.querySelector(s), K="mangiamo-anteprima-chiave", KF=K+"-fam", KM=K+"-modelli", KC=K+"-consumi";
 const nf=n=>n.toLocaleString("it-IT"), euro=n=>n.toFixed(2).replace(".",",");
 const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7,min:"30",bud:"",ing:"",fre:"",freT:false,prodotti:[],riparto:{},alim:[],pe:[],soloS:false,stag:"",zona:"",incluso:true};
+const DEF={sesso:"uomo",eta:40,peso:75,alt:175,att:"moderata",obi:"mantenere",ali:"mediterranea",kcal:"",pat:[],esi:"",pasti:["colazione","pranzo","cena"],gg:7,min:"30",bud:"",ing:"",fre:"",freT:false,prodotti:[],riparto:{},alim:[],pe:[],soloS:false,stag:"",zona:"",pf:"diversi",incluso:true};
 const ORD=["colazione","spuntino","pranzo","merenda","cena"];
 const SPUNTINI=[
   P("spuntino","Mela e mandorle",228,5,25,12,3,0.9,[["mela",150],["mandorle",15]],"Taglia la mela a spicchi e accompagnala con le mandorle."),
@@ -752,6 +754,8 @@ function disegnaNucleo(){
   const piu=MEMBRI.length>1, famiglia=piu&&vista==="famiglia";
   $("#nucleo").hidden=!piu; $("#nucleo").innerHTML=piu?htmlNucleo("fam"):"";
   $("#nucleo2").hidden=!famiglia; $("#nucleo2").innerHTML=famiglia?htmlNucleo("spesa"):"";
+  const modo=MEMBRI[0].d.pf||"diversi", NM={diversi:["Pasti differenti","Ognuno ha il proprio piano, pensato sul proprio profilo."],uguali:["Pasti uguali per tutti","Stessi pasti e stesse quantità per tutta la famiglia."],quantita:["Stessi pasti, quantità diverse","Stessi pasti per tutti; le quantità cambiano in base al fabbisogno di ciascuno."]};
+  document.querySelectorAll(".pf-box").forEach((b,i)=>{b.hidden=!piu; b.innerHTML=piu?"<b>Pasti della famiglia</b>"+Object.keys(NM).map(k=>`<label class="sp"><input type="radio" name="pf${i}" data-pf="${k}" ${modo===k?"checked":""}>${NM[k][0]} <span class="mu">— ${NM[k][1]}</span></label>`).join("")+(modo!=="diversi"?'<p class="mu">Il piano si crea sulla persona attiva (o sulla prima scelta) e vale per tutti: contano le sue scelte di alimentazione, esigenze e pasti.</p>':""):""});
   $("#tutti").textContent=scelti()?"Crea i piani per le persone scelte ("+nucleoM().length+")":"Crea i piani per tutta la famiglia";
   $("#tutti").disabled=piu&&nucleoM().length===0;
 }
@@ -1059,6 +1063,7 @@ $("#espo-b").addEventListener("click",e=>{const b=e.target.closest("[data-fmt]")
 
 document.addEventListener("change",e=>{
   const t=e.target; if(!t.closest||!t.closest(".nucleo"))return;
+  if(t.dataset.pf){MEMBRI.forEach(m=>{m.d.pf=t.dataset.pf});salvaFam();disegnaNucleo();return}
   if(t.dataset.nucleo==="tutti"){sceltaP=false;MEMBRI.forEach(m=>{m.d.incluso=true})}
   else if(t.dataset.nucleo==="scelgo")sceltaP=true;
   else if(t.dataset.inc!==undefined)MEMBRI[+t.dataset.inc].d.incluso=t.checked;
@@ -1070,11 +1075,25 @@ function crea(tutti){
   const quali=tutti?nucleoM():[MEMBRI[att]], senza=quali.filter(m=>!fabbisogno(m.d));
   if(senza.length){$("#msg").textContent="Controlla i dati di "+senza.map(m=>m.nome).join(", ")+": età da 14 anni, peso e altezza validi.";return}
   quali.forEach(m=>{costruisci(m);if(!m.erroreObbligo)stimaPiano(m)});
+  const modoF=MEMBRI[0].d.pf||"diversi";
+  if(tutti&&modoF!=="diversi"&&quali.length>1&&!quali.some(m=>m.erroreObbligo)){ // stessi pasti per tutti: si copia il piano di riferimento
+    const rif=quali.find(m=>m===MEMBRI[att])||quali[0], kr=fabbisogno(rif.d).k;
+    quali.forEach(m=>{if(m===rif)return; const f=modoF==="quantita"?fabbisogno(m.d).k/kr:1;
+      m.giorni=rif.giorni.map(gg=>({...gg,p:gg.p.map(p=>f===1?{...p,i:p.i.map(x=>[...x])}:scalaPasto(p,f))}))});
+  }
   const conflitto=quali.find(m=>m.erroreObbligo);
   if(conflitto){conflitto.fatto=false;$("#msg").textContent=conflitto.nome+": "+conflitto.erroreObbligo;chips();mostra();return}
   vista="piano"; $("#msg").textContent="Piano di esempio di "+giorniN(MEMBRI[att].d)+(giorniN(MEMBRI[att].d)===1?" giorno":" giorni")+", adattato al fabbisogno (nell'app vera lo crea l'IA).";
   disegnaConsumi(); salvaFam(); chips(); mostra(); $("#ris").scrollIntoView({behavior:"smooth"});
 }
+/* ---------- Tasto Salva nelle pagine che si possono modificare ---------- */
+document.querySelectorAll(".sez").forEach(s=>{if(s.dataset.sez==="impostazioni")return;
+  const d=document.createElement("div");d.className="riga salva";d.style.cssText="align-items:center;margin-top:12px";
+  d.innerHTML='<button type="button" class="grande" data-salva>Salva</button><span class="mu" role="status"></span>';s.appendChild(d)});
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-salva]");if(!b)return;
+  const st=b.parentNode.querySelector("span");
+  try{salvaFam();await window.Mangiamo.memoria.scriviProtetto(KF,dump());st.textContent="Salvato alle "+new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})+"."}catch(x){st.textContent="Salvataggio non riuscito: riprova."}
+  document.querySelectorAll("[data-salva]").forEach(o=>{if(o!==b)o.parentNode.querySelector("span").textContent=""})});
 /* ---------- Archivio alimenti (stesse regole dell'app: src/lib/alimenti.ts) ---------- */
 const STAGIONI4=["primavera","estate","autunno","inverno"];
 function disegnaArchivio(){
