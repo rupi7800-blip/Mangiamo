@@ -633,7 +633,8 @@ function normalizza(m){m.d={...DEF,...m.d,pat:Array.isArray(m.d&&m.d.pat)?m.d.pa
   ["eta","peso","alt"].forEach(c=>m.d[c]=Number(m.d[c])); if(m.d.att===undefined)m.d.att=DEF.att; if(m.d.alt===undefined||isNaN(m.d.alt))m.d.alt=DEF.alt; return m}
 MEMBRI.forEach(normalizza);
 const valida=o=>Array.isArray(o)&&o.length&&o.every(m=>m&&typeof m.nome==="string"&&m.d&&Array.isArray(m.giorni));
-const dump=()=>JSON.stringify(MEMBRI.map(({fatto,...m})=>m));
+// «fatto» si salva: dice che il piano di quella persona è stato creato e va mostrato anche dopo la chiusura
+const dump=()=>JSON.stringify(MEMBRI);
 let memLocale=true, nuvola=null, modificato=false, tNuvola=0;
 try{localStorage.setItem(K+"-prova","1");localStorage.removeItem(K+"-prova")}catch(e){memLocale=false}
 function statoMemoria(){$("#memo").hidden=memLocale||!!nuvola}

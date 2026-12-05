@@ -117,9 +117,11 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       try { await archivio.salva(membri); ultimoSalvato.current = istantanea; setErroreArchivio(""); setInChiaro(archivio.cifratura?.() === "chiaro"); }
       catch { setErroreArchivio("Salvataggio non riuscito: le modifiche restano qui e riprovo alla prossima modifica."); }
       finally { daSalvare.current = false; }
-    }, 700);
+    }, 150); // breve: chi chiude l'app subito dopo aver creato il piano non deve perderlo
     return () => clearTimeout(t);
   }, [membri, pronto, primoAvvio, archivio]);
+  // Chiede al browser di non cancellare i dati dell'app quando manca spazio (il piano deve restare finché non ne crei un altro).
+  useEffect(() => { try { void navigator.storage?.persist?.(); } catch {} }, []);
   // Se la pagina viene chiusa o nascosta con modifiche in attesa, salva subito.
   const membriRef = useRef(membri);
   membriRef.current = membri;
