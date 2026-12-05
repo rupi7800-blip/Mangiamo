@@ -10,6 +10,13 @@ import { leggiProtetto, scriviProtetto } from "@/lib/memoria";
 import ListaSpesa from "./ListaSpesa";
 import ScegliPersone from "./ScegliPersone";
 import ArchivioAlimenti from "./ArchivioAlimenti";
+import BarraSezioni, { SEZIONE_INIZIALE, èSezione, type Sezione } from "./BarraSezioni";
+import CaricaFile from "./CaricaFile";
+import PianiEsempio from "./PianiEsempio";
+import { aggiungiAlimento, preparaAlimento } from "@/lib/alimenti";
+import { aggiungiPianoEsempio, togliPianoEsempio } from "@/lib/piani-esempio";
+import { aggiungiProdotto, preparaProdotto } from "@/lib/prodotti";
+import type { RisultatoImportazione } from "@/lib/importa";
 import RipartoPasti from "./RipartoPasti";
 import Esporta from "./Esporta";
 import EditorPasto from "./EditorPasto";
@@ -27,6 +34,7 @@ import {
 } from "@/lib/famiglia";
 
 const CHIAVE = CHIAVE_IA;
+const SEZIONE = "mangiamo-sezione";
 const MODELLI = "mangiamo-modelli";
 const CONSUMI = "mangiamo-consumi";
 const leggiJson = <T,>(k: string, vuoto: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? "") as T; } catch { return vuoto; } };
@@ -73,6 +81,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const [sceltaPersone, setSceltaPersone] = useState(false); // «Scelgo le persone» (la scelta vera sta nel campo incluso di ogni persona)
   const [editor, setEditor] = useState<{ giorno: number; indice: number | null } | null>(null); // pasto in modifica (indice null = nuovo)
   const inCorso = useRef(false);
+  const [sezione, setSezioneStato] = useState<Sezione>(SEZIONE_INIZIALE); // Alimentazione è la schermata di partenza
 
   // Carica la chiave IA (solo su questo dispositivo) e le persone dall'archivio.
   const daSalvare = useRef(false);
@@ -137,6 +146,9 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     return () => { document.removeEventListener("visibilitychange", subito); window.removeEventListener("pagehide", subito); };
   }, [archivio]);
   useEffect(() => { if (attivoId) scrivi(ATTIVO, attivoId); }, [attivoId]);
+  // Ricorda l'ultima sezione aperta.
+  useEffect(() => { const x = leggi(SEZIONE); if (èSezione(x)) setSezioneStato(x); }, []);
+  const vaiA = (x: Sezione) => { setSezioneStato(x); scrivi(SEZIONE, x); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); };
 
   const attivo = membri.find((m) => m.id === attivoId) ?? membri[0];
   const d = attivo.dati;
@@ -284,6 +296,46 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   };
   const esportaFamiglia = membri.length > 1 ? esportaDi(nucleo, true) : null;
   const esportaSingolo = esportaDi([attivo], false);
+  // Cosa fare di ciò che l'IA ha letto dai file caricati. Si lavora su membriRef per non perdere i file caricati uno dopo l'altro.
+  const applica = (id: string, f: (m: Membro) => Membro) => {
+    const nuovi = membriRef.current.map((m) => (m.id === id ? f(m) : m));
+    membriRef.current = nuovi; setMembri(nuovi);
+  };
+  const datiDi = (id: string) => (membriRef.current.find((m) => m.id === id) ?? attivo).dati;
+  const riceviPiano = (id: string) => (nome: string, r: RisultatoImportazione): string => {
+    if (r.tipo !== "piani") return "contenuto non previsto.";
+    const nuova = aggiungiPianoEsempio(datiDi(id).pianiEsempio ?? [], nome, r.riassunto);
+    if (!nuova) return "non posso aggiungerlo: al massimo 5 piani d'esempio. Togline uno e riprova.";
+    applica(id, (m) => ({ ...m, dati: { ...m.dati, pianiEsempio: nuova } }));
+    return "letto, lo userò come esempio per i prossimi piani.";
+  };
+  const riceviProdotti = (id: string) => (_nome: string, r: RisultatoImportazione): string => {
+    if (r.tipo !== "prodotti") return "contenuto non previsto.";
+    let lista = datiDi(id).prodotti, n = 0, pieno = false;
+    for (const x of r.prodotti) {
+      const p = preparaProdotto(x.nome, x.quantita != null ? String(x.quantita) : "", x.unita ?? "");
+      if (!p) continue;
+      const nuova = aggiungiProdotto(lista, p);
+      if (!nuova) { pieno = true; break; }
+      lista = nuova; n++;
+    }
+    applica(id, (m) => ({ ...m, dati: { ...m.dati, prodotti: lista } }));
+    return `${n === 0 ? "nessun prodotto trovato" : n === 1 ? "aggiunto 1 prodotto" : `aggiunti ${n} prodotti`}${pieno ? " (la lista è piena)" : ""}.`;
+  };
+  const riceviAlimenti = (id: string) => (_nome: string, r: RisultatoImportazione): string => {
+    if (r.tipo !== "alimenti") return "contenuto non previsto.";
+    let lista = datiDi(id).alimenti ?? [], n = 0, pieno = false;
+    for (const x of r.alimenti) {
+      const a = preparaAlimento(x.nome, x.stagioni);
+      if (!a) continue;
+      const nuova = aggiungiAlimento(lista, a);
+      if (!nuova) { pieno = true; break; }
+      lista = nuova; n++;
+    }
+    applica(id, (m) => ({ ...m, dati: { ...m.dati, alimenti: lista } }));
+    return `${n === 0 ? "nessun alimento trovato" : n === 1 ? "aggiunto 1 alimento" : `aggiunti ${n} alimenti`} all'archivio${pieno ? " (l'archivio è pieno)" : ""}.`;
+  };
+  const haChiave = chiave.trim().length > 0;
   const occupato = lavoro !== null;
 
   if (pronto && primoAvvio) {
@@ -316,110 +368,32 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       {avvisoArchivio && <p className="avviso attenzione" role="alert">{avvisoArchivio}</p>}
       {inChiaro && <p className="avviso attenzione" role="alert">Questo browser non permette di cifrare i dati: restano in chiaro su questo dispositivo. Usa un browser aggiornato e una pagina sicura (https).</p>}
 
-      <fieldset><legend>Chiave IA</legend>
-        <label>La tua chiave API Anthropic
-          <input type="password" autoComplete="off" value={chiave} onChange={(e) => { setChiave(e.target.value); setEsitoChiave(""); }} placeholder="sk-ant-…" />
-        </label>
-        <div className="riga">
-          <button type="button" className="sec pic" onClick={salvaChiave} disabled={!chiave.trim() || chiave.trim() === salvata}>Salva chiave</button>
-          <button type="button" className="sec pic" onClick={rimuoviChiave} disabled={!salvata && !chiave}>Rimuovi</button>
-        </div>
-        <p className="macro" role="status">
-          {esitoChiave || (salvata && chiave.trim() === salvata ? "Chiave salvata, cifrata, su questo dispositivo." : chiave.trim() ? "Chiave non ancora salvata: premi «Salva chiave» per ritrovarla la prossima volta." : "Nessuna chiave salvata.")}
-        </p>
-        {!memoriaOk && <p className="avviso attenzione" role="alert">Questo browser non permette di ricordare la chiave (navigazione privata o dati bloccati): dovrai riscriverla ogni volta.</p>}
-        <p className="macro">La chiave resta nel tuo browser, cifrata, e viene inviata solo per creare il piano. Non viene salvata sul server.
-          Puoi crearla su console.anthropic.com.</p>
-      </fieldset>
-
-      <PannelloIA scelte={scelte} cambia={cambiaScelte} registro={registro} azzera={azzeraConsumi} />
-
-      <fieldset><legend>Famiglia</legend>
-        <div className="chips" role="tablist" aria-label="Persone">
-          {membri.map((m) => (
-            <button type="button" key={m.id} role="tab" aria-selected={m.id === attivo.id} className={`chip ${m.id === attivo.id ? "on" : ""}`}
-              onClick={() => scegli(m.id)}>{m.nome}{m.esito ? " ✓" : ""}</button>
-          ))}
-        </div>
-        <form className="riga aggiungi" onSubmit={aggiungi}>
-          <label>Aggiungi una persona <input value={nuovoNome} maxLength={30} onChange={(e) => setNuovoNome(e.target.value)} placeholder="Nome" /></label>
-          <button className="sec" type="submit">Aggiungi</button>
-        </form>
-        {membri.length > 1 && <ScegliPersone id="famiglia" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
-        <p className="macro">{archivio.condiviso ? "I dati sono condivisi con le persone della tua famiglia che hanno un accesso." : "I dati restano su questo dispositivo."} Ogni persona ha il proprio profilo, la propria alimentazione e il proprio piano.</p>
-      </fieldset>
-
-      <form onSubmit={(e) => { e.preventDefault(); crea(false); }}>
-        <fieldset><legend>Profilo di {attivo.nome}</legend>
-          <label>Nome <input value={attivo.nome} maxLength={30} onChange={(e) => modifica(attivo.id, (m) => ({ ...m, nome: e.target.value }))} /></label>
-          <div className="riga">
-            <label>Sesso <Scelta id="sesso" valore={d.sesso} opzioni={["uomo", "donna"]} cambia={(v) => agg("sesso", v)} /></label>
-            <label>Età <input type="number" inputMode="numeric" required min={14} value={d.eta} onChange={(e) => agg("eta", e.target.value)} /></label>
-            <label>Peso (kg) <input type="number" step="0.1" inputMode="decimal" required value={d.peso} onChange={(e) => agg("peso", e.target.value)} /></label>
-            <label>Altezza (cm) <input type="number" inputMode="numeric" required value={d.altezza} onChange={(e) => agg("altezza", e.target.value)} /></label>
+      <BarraSezioni attiva={sezione} scegli={vaiA} />
+      {membri.length > 1 && sezione !== "profili" && (
+        <div className="persona-attiva" role="group" aria-label="Persona">
+          <span className="macro">Persona:</span>
+          <div className="chips">
+            {membri.map((m) => (
+              <button type="button" key={m.id} className={`chip ${m.id === attivo.id ? "on" : ""}`} aria-pressed={m.id === attivo.id}
+                onClick={() => scegli(m.id)}>{m.nome}{m.esito ? " ✓" : ""}</button>
+            ))}
           </div>
-          <p className="macro">Il calcolo vale dai 14 anni. Per bambini e ragazzi più giovani chiedi al pediatra.</p>
-          <div className="riga">
-            <label>Attività <Scelta id="att" valore={d.attivita} opzioni={ATTIVITA} cambia={(v) => agg("attivita", v)} /></label>
-            <label>Obiettivo <Scelta id="obi" valore={d.obiettivo} opzioni={OBIETTIVI} cambia={(v) => agg("obiettivo", v)} /></label>
-          </div>
-          <label>Calorie decise da te (vuoto = calcolo automatico) <input type="number" inputMode="numeric" value={d.kcal} onChange={(e) => agg("kcal", e.target.value)} /></label>
-          {riep ? (
-            <div className="scheda" aria-live="polite">
-              <b>Fabbisogno di {attivo.nome}: {riep.obiettivo.kcal.toLocaleString("it-IT")} kcal al giorno</b> {riep.automatico ? "(calcolate)" : "(scelte da te)"}
-              <div className="macro">Metabolismo basale {riep.basale.toLocaleString("it-IT")} kcal · Proteine {riep.obiettivo.proteineG} g · Carboidrati {riep.obiettivo.carboidratiG} g · Grassi {riep.obiettivo.grassiG} g</div>
-              {riep.limiteProteineG && <div className="macro">Limite di proteine per la tua condizione: {riep.limiteProteineG} g al giorno</div>}
-            </div>
-          ) : <p className="macro">Compila età, peso e altezza per vedere il fabbisogno.</p>}
-        </fieldset>
+        </div>
+      )}
+      <div id="pannello-sezione" role="tabpanel" aria-labelledby={`sez-${sezione}`}>
+
+      {sezione === "alimentazione" && (<>
+        <form onSubmit={(e) => { e.preventDefault(); crea(false); }}>
         <fieldset><legend>Alimentazione</legend>
           <label>Tipo <Scelta id="ali" valore={d.alimentazione} opzioni={ALIMENTAZIONI} cambia={(v) => agg("alimentazione", v)} /></label>
           <p className="macro">Condizioni di salute (facoltative)</p>
           <Spunte voci={PATOLOGIE} scelte={d.patologie} cambia={(v) => agg("patologie", v)} />
           <label>Esigenze particolari (sport, lavoro, turni…) <input maxLength={300} value={d.esigenze} onChange={(e) => agg("esigenze", e.target.value)} /></label>
-          <label className="spunta"><input type="checkbox" checked={!!d.soloStagione} onChange={(e) => agg("soloStagione", e.target.checked)} />Solo prodotti di stagione (frutta e verdura)</label>
-          <div className="riga">
-            <label>Stagione
-              <select id="stagione" value={d.stagione ?? ""} disabled={!d.soloStagione} onChange={(e) => agg("stagione", e.target.value)}>
-                <option value="">Quella di oggi ({stagioneCorrente()})</option>
-                {STAGIONI.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </label>
-            <label>Zona d'Italia
-              <select id="zona" value={d.zona ?? ""} disabled={!d.soloStagione} onChange={(e) => agg("zona", e.target.value)}>
-                <option value="">Tutta Italia</option>
-                {ZONE.map((z) => <option key={z} value={z}>{NOME_ZONA[z]}</option>)}
-              </select>
-            </label>
-          </div>
         </fieldset>
-        <ArchivioAlimenti alimenti={d.alimenti ?? []} cambia={(a) => agg("alimenti", a)} />
-        <fieldset><legend>Pasti</legend>
-          <p className="macro">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
-          <Spunte voci={TIPI_PASTO} scelte={d.pasti} cambia={(v) => {
-            // Se l'utente aveva scelto la distribuzione, cambiando i pasti si riparte dai valori di partenza per i nuovi.
-            const ordinati = TIPI_PASTO.filter((t) => v.includes(t));
-            modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, pasti: v, riparto: Object.keys(m.dati.riparto).length ? inTesto(ripartoPredefinito(ordinati)) : {} } }));
-          }} />
-          <RipartoPasti tipi={TIPI_PASTO.filter((t) => d.pasti.includes(t))} riparto={d.riparto ?? {}}
-            cambia={(r) => agg("riparto", r)} kcalGiorno={riep?.obiettivo.kcal} />
-          <div className="riga">
-            <label>Giorni del piano
-              <select id="giorni" value={String(giorniValidi(d.giorni))} onChange={(e) => agg("giorni", e.target.value)}>
-                {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n === 7 ? "7 (settimana intera)" : n}</option>)}
-              </select>
-            </label>
-            <label>Minuti per pasto <input type="number" inputMode="numeric" value={d.minuti} onChange={(e) => agg("minuti", e.target.value)} /></label>
-            <label>Budget settimanale (€) <input type="number" inputMode="numeric" value={d.budget} onChange={(e) => agg("budget", e.target.value)} /></label>
-          </div>
-          <label>Ingredienti disponibili (anche in frase, es. «due uova e 150 g di yogurt greco») <input value={d.ingredienti} onChange={(e) => agg("ingredienti", e.target.value)} /></label>
-          <div><button type="button" className="sec pic" disabled={occupato || !d.ingredienti.trim()} onClick={interpretaIngredienti}>
-            {lavoro === "estrai" ? "Leggo…" : "Interpreta con l'IA"}
-          </button></div>
-          <label>Quante volte a settimana, formato alimento:volte (es. pesce:3, legumi:4) <input value={d.frequenze} onChange={(e) => agg("frequenze", e.target.value)} /></label>
-          <label className="spunta"><input type="checkbox" checked={!!d.frequenzeTassative} onChange={(e) => agg("frequenzeTassative", e.target.checked)} />Tassativo: le frequenze indicate devono essere rispettate</label>
-          {d.frequenzeTassative && !d.frequenze.trim() && <p className="macro">Scrivi almeno un alimento con le volte (es. pesce:3) perché l'obbligo abbia effetto.</p>}
-        </fieldset>
+          <CaricaFile tipo="piani" titolo={`Carica i piani di alimentazione che già hai (${attivo.nome})`}
+            aiuto="Carica i piani alimentari che già possiedi: l'IA li legge e li prende ad esempio per creare i nuovi, senza copiarli."
+            intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviPiano(attivo.id)} />
+          <PianiEsempio piani={d.pianiEsempio ?? []} togli={(id) => modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, pianiEsempio: togliPianoEsempio(m.dati.pianiEsempio ?? [], id) } }))} />
         <button className="invio" disabled={occupato || d.pasti.length === 0}>
           {lavoro === attivo.id ? "Preparo il piano…" : `Crea il piano per ${attivo.nome}`}
         </button>
@@ -428,15 +402,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             {occupato && lavoro !== "pasto" ? "Preparo i piani…" : scelti ? `Crea i piani per le persone scelte (${nucleo.length})` : "Crea i piani per tutta la famiglia"}
           </button>
         )}
-        {membri.length > 1 && (
-          <button type="button" className="invio sec" style={{ marginTop: 8 }} onClick={rimuovi}>
-            {conferma ? `Conferma: rimuovi ${attivo.nome}` : `Rimuovi ${attivo.nome}`}
-          </button>
-        )}
-      </form>
-
-      {errore && <p className="avviso grave" role="alert">{errore}</p>}
-
+        {errore && <p className="avviso grave" role="alert">{errore}</p>}
+        </form>
       {(
         <section>
           <div className="schede" role="tablist">
@@ -512,6 +479,162 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <p><i>Indicazioni generali, non sostituiscono il parere di medico o dietista.</i></p>
         </section>
       )}
+      </>)}
+
+      {sezione === "pasti" && (
+        <form onSubmit={(e) => { e.preventDefault(); crea(false); }}>
+        <fieldset><legend>Pasti</legend>
+          <p className="macro">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
+          <Spunte voci={TIPI_PASTO} scelte={d.pasti} cambia={(v) => {
+            // Se l'utente aveva scelto la distribuzione, cambiando i pasti si riparte dai valori di partenza per i nuovi.
+            const ordinati = TIPI_PASTO.filter((t) => v.includes(t));
+            modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, pasti: v, riparto: Object.keys(m.dati.riparto).length ? inTesto(ripartoPredefinito(ordinati)) : {} } }));
+          }} />
+          <RipartoPasti tipi={TIPI_PASTO.filter((t) => d.pasti.includes(t))} riparto={d.riparto ?? {}}
+            cambia={(r) => agg("riparto", r)} kcalGiorno={riep?.obiettivo.kcal} />
+          <div className="riga">
+            <label>Giorni del piano
+              <select id="giorni" value={String(giorniValidi(d.giorni))} onChange={(e) => agg("giorni", e.target.value)}>
+                {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n === 7 ? "7 (settimana intera)" : n}</option>)}
+              </select>
+            </label>
+            <label>Minuti per pasto <input type="number" inputMode="numeric" value={d.minuti} onChange={(e) => agg("minuti", e.target.value)} /></label>
+            <label>Budget settimanale (€) <input type="number" inputMode="numeric" value={d.budget} onChange={(e) => agg("budget", e.target.value)} /></label>
+          </div>
+          <label>Ingredienti disponibili (anche in frase, es. «due uova e 150 g di yogurt greco») <input value={d.ingredienti} onChange={(e) => agg("ingredienti", e.target.value)} /></label>
+          <div><button type="button" className="sec pic" disabled={occupato || !d.ingredienti.trim()} onClick={interpretaIngredienti}>
+            {lavoro === "estrai" ? "Leggo…" : "Interpreta con l'IA"}
+          </button></div>
+          <label>Quante volte a settimana, formato alimento:volte (es. pesce:3, legumi:4) <input value={d.frequenze} onChange={(e) => agg("frequenze", e.target.value)} /></label>
+          <label className="spunta"><input type="checkbox" checked={!!d.frequenzeTassative} onChange={(e) => agg("frequenzeTassative", e.target.checked)} />Tassativo: le frequenze indicate devono essere rispettate</label>
+          {d.frequenzeTassative && !d.frequenze.trim() && <p className="macro">Scrivi almeno un alimento con le volte (es. pesce:3) perché l'obbligo abbia effetto.</p>}
+        </fieldset>
+        <button className="invio" disabled={occupato || d.pasti.length === 0}>
+          {lavoro === attivo.id ? "Preparo il piano…" : `Crea il piano per ${attivo.nome}`}
+        </button>
+        {membri.length > 1 && (
+          <button type="button" className="invio sec" style={{ marginTop: 8 }} disabled={occupato || nucleo.length === 0 || nucleo.some((m) => m.dati.pasti.length === 0)} onClick={() => crea(true)}>
+            {occupato && lavoro !== "pasto" ? "Preparo i piani…" : scelti ? `Crea i piani per le persone scelte (${nucleo.length})` : "Crea i piani per tutta la famiglia"}
+          </button>
+        )}
+        {errore && <p className="avviso grave" role="alert">{errore}</p>}
+        </form>
+      )}
+
+      {sezione === "prodotti" && (<>
+        <fieldset><legend>I tuoi prodotti ({attivo.nome})</legend>
+          <p className="macro">Prodotti che vuoi nella lista della spesa oltre agli ingredienti del piano (caffè, detersivo, latte…). Restano salvati finché non li togli.</p>
+          <CaricaFile tipo="prodotti" titolo="Carica una lista di prodotti che già hai"
+            aiuto="Carica una lista della spesa o un elenco di prodotti: l'IA lo legge e aggiunge i prodotti qui sotto."
+            intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviProdotti(attivo.id)} />
+          <ListaSpesa famiglia={false} voci={[]} titoloVoci="" persone={membri.map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
+            attivoId={attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi} />
+        </fieldset>
+      </>)}
+
+      {sezione === "archivio" && (<>
+        <fieldset><legend>Stagione e zona d'Italia</legend>
+          <label className="spunta"><input type="checkbox" checked={!!d.soloStagione} onChange={(e) => agg("soloStagione", e.target.checked)} />Solo prodotti di stagione (frutta e verdura)</label>
+          <div className="riga">
+            <label>Stagione
+              <select id="stagione" value={d.stagione ?? ""} disabled={!d.soloStagione} onChange={(e) => agg("stagione", e.target.value)}>
+                <option value="">Quella di oggi ({stagioneCorrente()})</option>
+                {STAGIONI.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </label>
+            <label>Zona d'Italia
+              <select id="zona" value={d.zona ?? ""} disabled={!d.soloStagione} onChange={(e) => agg("zona", e.target.value)}>
+                <option value="">Tutta Italia</option>
+                {ZONE.map((z) => <option key={z} value={z}>{NOME_ZONA[z]}</option>)}
+              </select>
+            </label>
+          </div>
+        </fieldset>
+        <ArchivioAlimenti alimenti={d.alimenti ?? []} cambia={(a) => agg("alimenti", a)} />
+        <CaricaFile tipo="alimenti" titolo={`Carica un archivio di alimenti (${attivo.nome})`}
+          aiuto="Carica un elenco di alimenti (con la stagione, se la indichi): l'IA li legge e li aggiunge all'archivio, da usare per creare i pasti."
+          intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviAlimenti(attivo.id)} />
+      </>)}
+
+      {sezione === "profili" && (<>
+      <fieldset><legend>Famiglia</legend>
+        <div className="chips" role="tablist" aria-label="Persone">
+          {membri.map((m) => (
+            <button type="button" key={m.id} role="tab" aria-selected={m.id === attivo.id} className={`chip ${m.id === attivo.id ? "on" : ""}`}
+              onClick={() => scegli(m.id)}>{m.nome}{m.esito ? " ✓" : ""}</button>
+          ))}
+        </div>
+        <form className="riga aggiungi" onSubmit={aggiungi}>
+          <label>Aggiungi una persona <input value={nuovoNome} maxLength={30} onChange={(e) => setNuovoNome(e.target.value)} placeholder="Nome" /></label>
+          <button className="sec" type="submit">Aggiungi</button>
+        </form>
+        {membri.length > 1 && <ScegliPersone id="famiglia" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
+        <p className="macro">{archivio.condiviso ? "I dati sono condivisi con le persone della tua famiglia che hanno un accesso." : "I dati restano su questo dispositivo."} Ogni persona ha il proprio profilo, la propria alimentazione e il proprio piano.</p>
+      </fieldset>
+
+        <div>
+        <fieldset><legend>Profilo di {attivo.nome}</legend>
+          <label>Nome <input value={attivo.nome} maxLength={30} onChange={(e) => modifica(attivo.id, (m) => ({ ...m, nome: e.target.value }))} /></label>
+          <div className="riga">
+            <label>Sesso <Scelta id="sesso" valore={d.sesso} opzioni={["uomo", "donna"]} cambia={(v) => agg("sesso", v)} /></label>
+            <label>Età <input type="number" inputMode="numeric" required min={14} value={d.eta} onChange={(e) => agg("eta", e.target.value)} /></label>
+            <label>Peso (kg) <input type="number" step="0.1" inputMode="decimal" required value={d.peso} onChange={(e) => agg("peso", e.target.value)} /></label>
+            <label>Altezza (cm) <input type="number" inputMode="numeric" required value={d.altezza} onChange={(e) => agg("altezza", e.target.value)} /></label>
+          </div>
+          <p className="macro">Il calcolo vale dai 14 anni. Per bambini e ragazzi più giovani chiedi al pediatra.</p>
+          <div className="riga">
+            <label>Attività <Scelta id="att" valore={d.attivita} opzioni={ATTIVITA} cambia={(v) => agg("attivita", v)} /></label>
+            <label>Obiettivo <Scelta id="obi" valore={d.obiettivo} opzioni={OBIETTIVI} cambia={(v) => agg("obiettivo", v)} /></label>
+          </div>
+          <label>Calorie decise da te (vuoto = calcolo automatico) <input type="number" inputMode="numeric" value={d.kcal} onChange={(e) => agg("kcal", e.target.value)} /></label>
+          {riep ? (
+            <div className="scheda" aria-live="polite">
+              <b>Fabbisogno di {attivo.nome}: {riep.obiettivo.kcal.toLocaleString("it-IT")} kcal al giorno</b> {riep.automatico ? "(calcolate)" : "(scelte da te)"}
+              <div className="macro">Metabolismo basale {riep.basale.toLocaleString("it-IT")} kcal · Proteine {riep.obiettivo.proteineG} g · Carboidrati {riep.obiettivo.carboidratiG} g · Grassi {riep.obiettivo.grassiG} g</div>
+              {riep.limiteProteineG && <div className="macro">Limite di proteine per la tua condizione: {riep.limiteProteineG} g al giorno</div>}
+            </div>
+          ) : <p className="macro">Compila età, peso e altezza per vedere il fabbisogno.</p>}
+        </fieldset>
+        </div>
+        {membri.length > 1 && (
+          <button type="button" className="invio sec" style={{ marginTop: 8 }} onClick={rimuovi}>
+            {conferma ? `Conferma: rimuovi ${attivo.nome}` : `Rimuovi ${attivo.nome}`}
+          </button>
+        )}
+        {testa}
+      </>)}
+
+      {sezione === "modelli" && (<>
+      <fieldset><legend>Chiave IA</legend>
+        <label>La tua chiave API Anthropic
+          <input type="password" autoComplete="off" value={chiave} onChange={(e) => { setChiave(e.target.value); setEsitoChiave(""); }} placeholder="sk-ant-…" />
+        </label>
+        <div className="riga">
+          <button type="button" className="sec pic" onClick={salvaChiave} disabled={!chiave.trim() || chiave.trim() === salvata}>Salva chiave</button>
+          <button type="button" className="sec pic" onClick={rimuoviChiave} disabled={!salvata && !chiave}>Rimuovi</button>
+        </div>
+        <p className="macro" role="status">
+          {esitoChiave || (salvata && chiave.trim() === salvata ? "Chiave salvata, cifrata, su questo dispositivo." : chiave.trim() ? "Chiave non ancora salvata: premi «Salva chiave» per ritrovarla la prossima volta." : "Nessuna chiave salvata.")}
+        </p>
+        {!memoriaOk && <p className="avviso attenzione" role="alert">Questo browser non permette di ricordare la chiave (navigazione privata o dati bloccati): dovrai riscriverla ogni volta.</p>}
+        <p className="macro">La chiave resta nel tuo browser, cifrata, e viene inviata solo per creare il piano. Non viene salvata sul server.
+          Puoi crearla su console.anthropic.com.</p>
+      </fieldset>
+
+      <PannelloIA scelte={scelte} cambia={cambiaScelte} registro={registro} azzera={azzeraConsumi} />
+      </>)}
+
+      {sezione === "impostazioni" && (
+        <fieldset><legend>Impostazioni</legend>
+          <p className="macro"><b>Dove sono i dati.</b> {archivio.condiviso ? "Sono condivisi con le persone della tua famiglia che hanno un accesso." : "Restano su questo dispositivo."} Si cancellano solo se lo decidi tu.</p>
+          <p className="macro"><b>Sicurezza.</b> I dati personali e la chiave IA si conservano cifrati{inChiaro ? ", ma questo browser non permette di cifrare: restano in chiaro su questo dispositivo" : ""}. La chiave IA non viene mai salvata sul server né nel repository.</p>
+          <p className="macro"><b>Memoria del browser.</b> {memoriaOk ? "Disponibile: piani, archivi e prodotti restano anche dopo la chiusura." : "Non disponibile (navigazione privata o dati bloccati): alla chiusura si perdono."}</p>
+          <p className="macro"><b>File caricati.</b> Excel, Word, testo, PDF, JSON, Markdown e PNG vengono letti dall'IA con la tua chiave e non vengono salvati: resta solo ciò che ne ricava, che puoi rivedere e togliere nelle rispettive sezioni.</p>
+          <p className="macro"><b>Esportazione.</b> I file del piano e della lista della spesa si scaricano dalla sezione «Alimentazione», sotto il piano.</p>
+          <p className="macro"><i>Indicazioni generali, non sostituiscono il parere di medico o dietista.</i></p>
+        </fieldset>
+      )}
+      </div>
     </main>
   );
 }

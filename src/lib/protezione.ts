@@ -55,7 +55,7 @@ const rifiuto = (errore: string, status: number, headers?: HeadersInit) => NextR
  * stessa origine (un altro sito non può far partire richieste dal browser di un utente), contenuto JSON,
  * dimensione massima, frequenza delle richieste per indirizzo (più stretta se si userebbe la chiave di riserva del server).
  */
-export async function leggiRichiesta(req: Request): Promise<{ corpo: unknown } | { risposta: NextResponse }> {
+export async function leggiRichiesta(req: Request, massimoBytes = MAX_CORPO_BYTES): Promise<{ corpo: unknown } | { risposta: NextResponse }> {
   const origine = req.headers.get("origin");
   if (origine) {
     let ok = false;
@@ -73,8 +73,8 @@ export async function leggiRichiesta(req: Request): Promise<{ corpo: unknown } |
     return { risposta: rifiuto("Troppe richieste: riprova più tardi.", 429, { "retry-after": "600" }) };
 
   const dichiarata = Number(req.headers.get("content-length"));
-  if (Number.isFinite(dichiarata) && dichiarata > MAX_CORPO_BYTES) return { risposta: rifiuto("Richiesta troppo grande.", 413) };
-  const testo = await leggiTestoLimitato(req, MAX_CORPO_BYTES);
+  if (Number.isFinite(dichiarata) && dichiarata > massimoBytes) return { risposta: rifiuto("Richiesta troppo grande.", 413) };
+  const testo = await leggiTestoLimitato(req, massimoBytes);
   if (testo === null) return { risposta: rifiuto("Richiesta troppo grande.", 413) };
   try { return { corpo: JSON.parse(testo) }; } catch { return { corpo: null }; }
 }

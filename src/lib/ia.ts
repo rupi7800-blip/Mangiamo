@@ -4,6 +4,7 @@ import { giorniAttesi, type VincoliGiorno } from "./frequenze";
 import { CATEGORIE } from "./qualita";
 import { regolaStagione } from "./stagione";
 import { regolaArchivio } from "./alimenti";
+import { regolaPianiEsempio } from "./piani-esempio";
 export { giorniAttesi };
 import { GIORNI_SETTIMANA, pastoSchema, pianoSchema, type Piano, type Richiesta } from "./schema";
 import { MAX_TOKEN, maxTokenPiano, modello, type Compito, type Consumo, type Scelte } from "./modelli";
@@ -92,6 +93,7 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
     }),
     regolaStagione(r),
     regolaArchivio(r.archivioAlimenti),
+    regolaPianiEsempio(r.pianiEsempio),
     r.frequenzeTassative ? gerarchiaObblighi(r) : "",
     r.frequenze.some((f) => /^legum[ei]$/i.test(f.alimento.trim())) ? ELENCO_LEGUMI : "",
     avvisiPrecedenti.length
@@ -111,7 +113,7 @@ type Pasto = Piano["giorni"][0]["pasti"][0];
 
 /** Una sola chiamata all'IA: sceglie il modello in base al compito e riporta i token consumati. */
 export async function chiedi(o: {
-  compito: Compito; sistema: string; utente: string; maxTokens: number; apiKey: string; scelte?: Scelte;
+  compito: Compito; sistema: string; utente: string | Anthropic.Messages.ContentBlockParam[]; maxTokens: number; apiKey: string; scelte?: Scelte;
 }): Promise<{ testo: string; uso: Consumo }> {
   const client = new Anthropic({ apiKey: o.apiKey });
   const risposta = await client.messages.create({
@@ -125,7 +127,7 @@ export async function chiedi(o: {
   return { testo: risposta.content.map((b) => (b.type === "text" ? b.text : "")).join(""), uso };
 }
 
-function estraiOggetto(testo: string): unknown {
+export function estraiOggetto(testo: string): unknown {
   const inizio = testo.indexOf("{"), fine = testo.lastIndexOf("}");
   if (inizio < 0 || fine < 0) throw new Error("Risposta dell'IA senza JSON");
   return JSON.parse(testo.slice(inizio, fine + 1));

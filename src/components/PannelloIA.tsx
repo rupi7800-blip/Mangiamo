@@ -4,7 +4,7 @@ import { MODELLI_DISPONIBILI, nomeModello, type Compito, type Consumo, type Scel
 export type Registro = Record<string, Consumo>; // chiave "compito|modello"
 
 const COMPITI: { id: Compito; titolo: string; aiuto: string }[] = [
-  { id: "estrazione", titolo: "Lettura degli alimenti", aiuto: "Trasforma una frase in elenco di ingredienti." },
+  { id: "estrazione", titolo: "Lettura degli alimenti", aiuto: "Trasforma una frase o un file caricato in elenco di ingredienti, prodotti, alimenti e piani d'esempio." },
   { id: "piano", titolo: "Piani e cambio pasto", aiuto: "Crea il piano e sostituisce un singolo pasto." },
   { id: "revisione", titolo: "Revisione finale", aiuto: "Solo per più condizioni di salute o insufficienza renale." },
 ];

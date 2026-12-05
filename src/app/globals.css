@@ -51,3 +51,13 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
 .spunte{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .archivio-alimenti{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
 .archivio-alimenti li{border:1px solid var(--bordo);border-radius:10px;padding:8px 10px}
+.barra-sezioni{position:sticky;top:0;z-index:5;background:#f6f6f1;margin:8px -12px;padding:6px 12px;border-bottom:1px solid var(--bordo)}
+.barra-sezioni [role=tablist]{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.barra-sezioni button{flex:0 0 auto;white-space:nowrap;background:#fff;color:#222;border:1px solid var(--bordo);border-radius:999px;padding:8px 14px;min-height:40px;font-size:15px}
+.barra-sezioni button.on{background:var(--v);color:#fff;border-color:var(--v)}
+.persona-attiva{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.persona-attiva .chips{margin:0}
+.carica{margin:8px 0}
+.piani-esempio{list-style:none;margin:8px 0;padding:0;display:grid;gap:8px}
+.piani-esempio li{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border:1px solid var(--bordo);border-radius:10px;padding:8px 10px}
+@media print{.barra-sezioni,.persona-attiva{display:none!important}}

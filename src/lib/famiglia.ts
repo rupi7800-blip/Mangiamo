@@ -6,6 +6,7 @@ import { pulisciProdotti, type ProdottoSpesa } from "./prodotti";
 import { TIPI_PASTO } from "./schema";
 import { ripartoValido, type RipartoTesto } from "./riparto";
 import { STAGIONI, ZONE, stagioneCorrente, type Stagione } from "./stagione";
+import { pulisciPianiEsempio, type PianoEsempio } from "./piani-esempio";
 import { alimentiPerRichiesta, pulisciAlimenti, type AlimentoArchivio } from "./alimenti";
 
 /** Valori dei campi del modulo di una persona (i numeri restano testo finché non si invia). */
@@ -17,6 +18,7 @@ export type Dati = {
   prodotti: ProdottoSpesa[]; // prodotti aggiunti a mano alla lista della spesa
   riparto: RipartoTesto; // percentuali delle calorie per pasto scelte dall'utente (vuoto = quote di partenza)
   alimenti: AlimentoArchivio[]; // archivio degli alimenti dell'utente (con stagioni): resta finché non li toglie lui
+  pianiEsempio: PianoEsempio[]; // piani alimentari già posseduti (caricati da file): l'IA li prende ad esempio
   soloStagione: boolean; // solo frutta e verdura di stagione
   stagione: string; // "" = quella di oggi
   zona: string; // "" = tutta Italia
@@ -35,7 +37,7 @@ export type Membro = { id: string; nome: string; dati: Dati; esito: Esito | null
 export const DATI_INIZIALI: Dati = {
   sesso: "uomo", eta: "40", peso: "75", altezza: "175", attivita: "moderata", obiettivo: "mantenere",
   alimentazione: "mediterranea", patologie: [], esigenze: "", kcal: "",
-  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", frequenzeTassative: false, prodotti: [], riparto: {}, alimenti: [], soloStagione: false, stagione: "", zona: "", incluso: true,
+  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", frequenzeTassative: false, prodotti: [], riparto: {}, alimenti: [], pianiEsempio: [], soloStagione: false, stagione: "", zona: "", incluso: true,
 };
 
 /** Identificativo UUID v4 (serve anche all'archivio online). */
@@ -49,7 +51,7 @@ export function nuovoId(): string {
 }
 
 export function nuovoMembro(nome: string, dati: Dati = DATI_INIZIALI): Membro {
-  return { id: nuovoId(), nome: nome.trim() || "Persona", dati: { ...dati, patologie: [], pasti: [...dati.pasti], prodotti: [], riparto: {}, alimenti: pulisciAlimenti(dati.alimenti), incluso: true }, esito: null };
+  return { id: nuovoId(), nome: nome.trim() || "Persona", dati: { ...dati, patologie: [], pasti: [...dati.pasti], prodotti: [], riparto: {}, alimenti: pulisciAlimenti(dati.alimenti), pianiEsempio: [], incluso: true }, esito: null };
 }
 
 const lista = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -75,6 +77,7 @@ export function costruisciCorpo(d: Dati) {
   const pasti = TIPI_PASTO.filter((t) => d.pasti.includes(t));
   const riparto = ripartoValido(d.riparto, pasti);
   const stagione = ((STAGIONI as readonly string[]).includes(d.stagione) ? d.stagione : stagioneCorrente()) as Stagione;
+  const pianiEsempio = pulisciPianiEsempio(d.pianiEsempio);
   const archivio = alimentiPerRichiesta(pulisciAlimenti(d.alimenti), { soloStagione: d.soloStagione === true, stagione });
   return {
     ...(riparto ? { ripartoPasti: riparto } : {}),
@@ -91,6 +94,7 @@ export function costruisciCorpo(d: Dati) {
       ...((ZONE as readonly string[]).includes(d.zona) ? { zona: d.zona } : {}),
     } : {}),
     ...(archivio.length ? { archivioAlimenti: archivio } : {}),
+    ...(pianiEsempio.length ? { pianiEsempio: pianiEsempio.map(({ nome, testo }) => ({ nome, testo })) } : {}),
   };
 }
 
@@ -115,7 +119,7 @@ export function leggiFamiglia(testo: string | null): { membri: Membro[]; attivo:
     if (!o || !Array.isArray(o.membri) || o.membri.length === 0) return null;
     const membri: Membro[] = o.membri
       .filter((m: any) => m && typeof m.id === "string" && typeof m.nome === "string" && m.dati)
-      .map((m: any) => ({ id: m.id, nome: m.nome, dati: { ...DATI_INIZIALI, ...m.dati, prodotti: pulisciProdotti(m.dati.prodotti), alimenti: pulisciAlimenti(m.dati.alimenti), incluso: m.dati.incluso !== false }, esito: m.esito ?? null }));
+      .map((m: any) => ({ id: m.id, nome: m.nome, dati: { ...DATI_INIZIALI, ...m.dati, prodotti: pulisciProdotti(m.dati.prodotti), alimenti: pulisciAlimenti(m.dati.alimenti), pianiEsempio: pulisciPianiEsempio(m.dati.pianiEsempio), incluso: m.dati.incluso !== false }, esito: m.esito ?? null }));
     if (!membri.length) return null;
     return { membri, attivo: membri.some((m) => m.id === o.attivo) ? o.attivo : membri[0].id };
   } catch { return null; }

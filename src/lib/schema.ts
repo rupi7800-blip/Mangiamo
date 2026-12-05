@@ -40,6 +40,8 @@ export const richiestaSchema = z.object({
   // Se vero, le frequenze sono un obbligo e non solo un desiderio.
   frequenzeTassative: z.boolean().optional(),
   // Solo frutta e verdura di stagione: stagione e zona d'Italia guidano la scelta dell'IA e il controllo del piano.
+  // Piani alimentari che l'utente già possiede (riassunti): l'IA li prende ad esempio.
+  pianiEsempio: z.array(z.object({ nome: z.string().trim().min(1).max(120), testo: z.string().trim().min(1).max(2500) })).max(5).optional(),
   // Alimenti dell'archivio dell'utente (con le loro stagioni): base delle combinazioni dei pasti.
   archivioAlimenti: z.array(z.object({
     nome: z.string().trim().min(1).max(60),
