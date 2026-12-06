@@ -1341,13 +1341,14 @@ function crea(tutti){
   edP=null;
   const quali=tutti?nucleoM():[MEMBRI[att]], senza=quali.filter(m=>!fabbisogno(m.d));
   if(senza.length){$("#msg").textContent="Controlla i dati di "+senza.map(m=>m.nome).join(", ")+": età da 14 anni, peso e altezza validi.";return}
-  quali.forEach(m=>{costruisci(m);if(!m.erroreObbligo){applicaFissi(m);stimaPiano(m);m.d.storico=M.varieta.ricordaPiano(m.d.storico||[],aPiano(m))}});
-  const modoF=MEMBRI[0].d.pf||"diversi";
+  const modoF=MEMBRI[0].d.pf||"diversi", copiato=tutti&&modoF!=="diversi"&&quali.length>1; // piano copiato: i pasti fissi si aggiungono dopo, ognuno i propri
+  quali.forEach(m=>{costruisci(m);if(!m.erroreObbligo){if(!copiato)applicaFissi(m);stimaPiano(m);m.d.storico=M.varieta.ricordaPiano(m.d.storico||[],aPiano(m))}});
   if(tutti&&modoF!=="diversi"&&quali.length>1&&!quali.some(m=>m.erroreObbligo)){ // stessi pasti per tutti: si copia il piano di riferimento
     const rif=quali.find(m=>m===MEMBRI[att])||quali[0], kr=fabbisogno(rif.d).k;
     quali.forEach(m=>{if(m===rif)return; const f=modoF==="quantita"?fabbisogno(m.d).k/kr:1;
       m.giorni=rif.giorni.map(gg=>({...gg,p:gg.p.map(p=>f===1?{...p,i:p.i.map(x=>[...x])}:scalaPasto(p,f))}))});
   }
+  if(copiato)quali.forEach(m=>{if(!m.erroreObbligo)applicaFissi(m)});
   const conflitto=quali.find(m=>m.erroreObbligo);
   if(conflitto){conflitto.fatto=false;$("#msg").textContent=conflitto.nome+": "+conflitto.erroreObbligo;chips();mostra();return}
   vista="spesa"; $("#msg").textContent="Piano di esempio di "+giorniN(MEMBRI[att].d)+(giorniN(MEMBRI[att].d)===1?" giorno":" giorni")+", adattato al fabbisogno (nell'app vera lo crea l'IA).";

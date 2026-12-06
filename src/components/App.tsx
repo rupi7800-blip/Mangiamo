@@ -242,7 +242,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const scegli = (id: string) => { setEditor(null); setAttivoId(id); setConferma(false); setErrore(""); setPresi([]); };
 
   /** Crea il piano di una persona. Restituisce false se c'è stato un errore. */
-  async function creaPer(m: Membro): Promise<Esito | null> {
+  async function creaPer(m: Membro, grezzo?: { piano?: Esito }): Promise<Esito | null> {
     const corpo = costruisciCorpo(m.dati, true);
     setLavoro(m.id);
     try {
@@ -251,6 +251,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       if (!res.ok) { setErrore(`${m.nome}: ${dati.errore || "Errore"}`); return null; }
       registra(dati.consumi);
       let nuovo = { ...dati, richiesta: corpo } as Esito;
+      if (grezzo) grezzo.piano = nuovo; // il piano senza pasti fissi: gli altri non devono ereditare quelli di questa persona
       // I pasti fissi dell'utente entrano nei giorni scelti, poi si rifanno controlli e spesa (senza IA).
       if (m.dati.pastiFissi?.length) nuovo = ricalcolaEsito(nuovo, applicaPastiFissi(nuovo.piano, m.dati.pastiFissi));
       modifica(m.id, (x) => ({ ...x, esito: nuovo, dati: { ...x.dati, storicoPiatti: ricordaPiano(x.dati.storicoPiatti ?? [], nuovo.piano) } }));
@@ -269,12 +270,16 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       if (tutti && modo !== "diversi" && nucleo.length > 1) {
         // Pasti uguali: l'IA prepara un solo piano (sulla persona attiva, se è nel nucleo) e per gli altri si adattano le quantità.
         const rif = nucleo.find((m) => m.id === attivo.id) ?? nucleo[0];
-        const base = await creaPer(rif);
-        if (base) for (const m of nucleo) {
+        const grezzo: { piano?: Esito } = {};
+        const base = await creaPer(rif, grezzo);
+        if (base && grezzo.piano) for (const m of nucleo) {
           if (m.id === rif.id) continue;
-          const e = derivaEsito(base, m, modo);
+          let e = derivaEsito(grezzo.piano, m, modo);
           if (!e) { setErrore(`${m.nome}: controlla i dati del profilo.`); break; }
-          modifica(m.id, (x) => ({ ...x, esito: e }));
+          // Ognuno ha solo i propri pasti fissi.
+          if (m.dati.pastiFissi?.length) e = ricalcolaEsito(e, applicaPastiFissi(e.piano, m.dati.pastiFissi));
+          const finale = e;
+          modifica(m.id, (x) => ({ ...x, esito: finale }));
         }
       } else for (const m of tutti ? nucleo : [attivo]) if (!(await creaPer(m))) break;
       setVista("piano");
