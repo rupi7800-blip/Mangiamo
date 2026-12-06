@@ -198,20 +198,14 @@ details.scheda>summary::-webkit-details-marker{display:none}
     <div class="scheda" id="obiet"></div>
     <div class="costo" id="costoP" hidden></div>
     <div id="avvisi"></div>
-    <div class="tab" role="tablist">
-      <button type="button" role="tab" id="t1" aria-selected="true">Piano</button>
-      <button type="button" role="tab" id="t2" aria-selected="false">Lista della spesa</button>
-      <button type="button" role="tab" id="t3" aria-selected="false">Spesa famiglia</button>
+    <div class="tab" role="group" aria-label="Piano e lista della spesa">
+      <button type="button" id="t1" aria-pressed="true">Piano</button>
+      <button type="button" id="t2">Lista della spesa</button>
+      <button type="button" id="t3">Spesa famiglia</button>
     </div>
     <div class="nucleo" id="nucleo2" hidden></div>
     <div class="vuoto" id="vuoto" hidden></div>
     <div id="piano"></div>
-    <div id="spesa" class="scheda spesa" hidden>
-      <div class="costo" id="costoS" hidden></div>
-      <h4 id="titvoci" style="margin:0 0 4px"></h4>
-      <ul id="elenco"></ul>
-      <div class="riga" style="margin-top:12px"><button type="button" class="sec" id="copia">Copia</button><button type="button" class="sec" id="stampa">Stampa</button></div>
-    </div>
     <fieldset id="espo"><legend>Esporta</legend>
       <label for="espo-p" id="espo-pl" hidden>Per chi<select id="espo-p"></select></label>
       <label for="espo-a">Cosa vuoi esportare<select id="espo-a"></select></label>
@@ -246,6 +240,18 @@ details.scheda>summary::-webkit-details-marker{display:none}
 
   <div class="sez" data-sez="archivio" role="tabpanel" hidden>
     <div class="nucleo" id="nucleo" hidden></div>
+    <fieldset id="lista-spesa"><legend>Lista della spesa</legend>
+      <div class="tab" id="s-tab" role="group" aria-label="Per chi è la lista" hidden>
+        <button type="button" id="s2" aria-pressed="true">Solo la persona</button>
+        <button type="button" id="s3" aria-pressed="false">Tutta la famiglia</button>
+      </div>
+    <div id="spesa" class="scheda spesa" hidden>
+      <div class="costo" id="costoS" hidden></div>
+      <h4 id="titvoci" style="margin:0 0 4px"></h4>
+      <ul id="elenco"></ul>
+      <div class="riga" style="margin-top:12px"><button type="button" class="sec" id="copia">Copia</button><button type="button" class="sec" id="stampa">Stampa</button></div>
+    </div>
+    </fieldset>
     <fieldset><legend>Stagione e zona d'Italia</legend>
       <label class="sp" for="soloS"><input type="checkbox" id="soloS">Solo prodotti di stagione (frutta e verdura)</label>
       <div class="riga">
@@ -791,7 +797,7 @@ Promise.race([window.Mangiamo.memoria.leggiProtetto(K),new Promise(r=>setTimeout
   try{if(!(localStorage.getItem(K)||"").startsWith("enc1:"))window.Mangiamo.memoria.scriviProtetto(K,k,{soloCifrato:true})}catch(e){}}).catch(()=>{});
 
 /* ---------- Persone, memoria ---------- */
-let att=0, vista="piano", conferma=false;
+let att=0, vista="spesa", conferma=false;
 const CASA=["riso","ceci","zucchine","olio","lenticchie","pane"];
 function normalizza(m){m.d={...DEF,...m.d,pat:Array.isArray(m.d&&m.d.pat)?m.d.pat:[],pasti:Array.isArray(m.d&&m.d.pasti)&&m.d.pasti.length?m.d.pasti:DEF.pasti,prodotti:Array.isArray(m.d&&m.d.prodotti)?m.d.prodotti.filter(x=>x&&typeof x.id==="string"&&typeof x.nome==="string").slice(0,100):[],riparto:m.d&&m.d.riparto&&typeof m.d.riparto==="object"?m.d.riparto:{},alim:window.Mangiamo.alimenti.pulisciAlimenti(m.d&&m.d.alim),pe:window.Mangiamo.pianiEsempio.pulisciPianiEsempio(m.d&&m.d.pe)};
   ["eta","peso","alt"].forEach(c=>m.d[c]=Number(m.d[c])); if(m.d.att===undefined)m.d.att=DEF.att; if(m.d.alt===undefined||isNaN(m.d.alt))m.d.alt=DEF.alt; return m}
@@ -952,7 +958,7 @@ function voci(ms){
   return [...tot].map(([n,x])=>({n,q:x.q,c:x.c})).sort((a,b)=>a.c-b.c||a.n.localeCompare(b.n,"it"));
 }
 function disegnaVuoto(m,ha){
-  const el=$("#vuoto"); el.hidden=!(vista==="piano"&&!ha); if(el.hidden)return;
+  const el=$("#vuoto"); el.hidden=ha; if(el.hidden)return;
   const ok=[!!$("#chiave").value.trim(),!!fabbisogno(m.d),m.d.pasti.length>0];
   const li=(i,t,sez,nome)=>`<li class="${ok[i]?"fatto-ok":""}"><span aria-hidden="true">${ok[i]?"✓":"○"}</span> <span class="t">${t}</span> <button type="button" class="sec pic" data-vai="${sez}">${nome}</button></li>`;
   el.innerHTML=`<h3>Il piano di ${esc(m.nome)} non è ancora pronto</h3><p>Il piano alimentare compare qui appena lo crei. Per crearlo servono tre cose:</p><ul class="passi">${li(0,"La tua chiave IA (nell'app vera: qui l'anteprima non la richiede)","modelli","Modelli e consumi")}${li(1,"I dati di "+esc(m.nome)+": età (da 14 anni), peso e altezza","profili","Profili e famiglia")}${li(2,"Almeno un pasto scelto","pasti","Pasti")}</ul><p>Quando è tutto pronto, vai in «Pasti» e premi «Crea il piano».</p><button type="button" data-vai="pasti">Vai a Pasti</button>`;
@@ -961,18 +967,18 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-vai]");if(
 function mostra(){
   const m=MEMBRI[att], ha=!!m.fatto&&m.giorni.length>0, fam=nucleoM().filter(x=>x.fatto);
   disegnaNucleo(); $("#ris").hidden=false; montaProdotti();
-  $("#t3").hidden=MEMBRI.length<2; $("#t1").disabled=false; $("#t2").disabled=false;
+  $("#t3").hidden=MEMBRI.length<2; $("#s-tab").hidden=MEMBRI.length<2; $("#s2").textContent="Solo "+m.nome;
   if(vista==="famiglia"&&MEMBRI.length<2)vista="spesa";
-  [["#t1","piano"],["#t2","spesa"],["#t3","famiglia"]].forEach(([s,v])=>$(s).setAttribute("aria-selected",vista===v));
-  $("#obiet").hidden=$("#avvisi").hidden=vista==="famiglia"||!ha;
+  [["#s2","spesa"],["#s3","famiglia"]].forEach(([s,v])=>$(s).setAttribute("aria-pressed",(vista==="famiglia")===(v==="famiglia")));
+  $("#obiet").hidden=$("#avvisi").hidden=!ha;
   if(ha){
     const f=fabbisogno(m.d)||{k:0,P:0,C:0,G:0,auto:true};
     $("#obiet").innerHTML=`<b>${esc(m.nome)}: ${nf(f.k)} kcal al giorno</b> <span class="mu">${f.auto?"(calcolate)":"(scelte da te)"}</span>
       <div class="obi"><div><b>${nf(f.k)}</b>kcal</div><div><b>${f.P} g</b>proteine</div><div><b>${f.C} g</b>carboidrati</div><div><b>${f.G} g</b>grassi</div></div>`;
-    $("#costoP").innerHTML=htmlCostoPersona(costoDi(m)); $("#costoP").hidden=vista!=="piano";
+    $("#costoP").innerHTML=htmlCostoPersona(costoDi(m)); $("#costoP").hidden=false;
     $("#avvisi").innerHTML=controlla(m).map(([c,t])=>`<div class="av ${c==="gr"?"gr":c==="att"?"att":"info"}">${esc(t)}</div>`).join("");
   }
-  $("#piano").hidden=vista!=="piano"||!ha; $("#spesa").hidden=vista==="piano";
+  $("#piano").hidden=!ha; $("#spesa").hidden=false;
   disegnaVuoto(m,ha);
   $("#piano").innerHTML=!ha?"":htmlGiorni(m);
   const lista=voci(vista==="famiglia"?fam:(ha?[m]:[]));  // senza piano, niente ingredienti: solo i prodotti aggiunti
@@ -1172,7 +1178,7 @@ function crea(tutti){
   }
   const conflitto=quali.find(m=>m.erroreObbligo);
   if(conflitto){conflitto.fatto=false;$("#msg").textContent=conflitto.nome+": "+conflitto.erroreObbligo;chips();mostra();return}
-  vista="piano"; $("#msg").textContent="Piano di esempio di "+giorniN(MEMBRI[att].d)+(giorniN(MEMBRI[att].d)===1?" giorno":" giorni")+", adattato al fabbisogno (nell'app vera lo crea l'IA).";
+  vista="spesa"; $("#msg").textContent="Piano di esempio di "+giorniN(MEMBRI[att].d)+(giorniN(MEMBRI[att].d)===1?" giorno":" giorni")+", adattato al fabbisogno (nell'app vera lo crea l'IA).";
   disegnaConsumi(); salvaFam(); chips(); mostra(); if(sezioneAtt!=="alimentazione")mostraSezione("alimentazione"); $("#ris").scrollIntoView({behavior:"smooth"});
 }
 /* ---------- Tasto Salva nelle pagine che si possono modificare ---------- */
@@ -1208,8 +1214,8 @@ $("#alista").addEventListener("change",e=>{
 $("#f").addEventListener("submit",e=>{e.preventDefault();crea(false)});
 $("#vai").onclick=()=>crea(false);
 $("#tutti").onclick=()=>crea(true);
-$("#chips2").addEventListener("click",e=>{const b=e.target.closest("[data-i]");if(b){edP=null;att=+b.dataset.i;vista=MEMBRI[att].fatto?"piano":vista;conferma=false;carica()}});
-$("#chips").addEventListener("click",e=>{const b=e.target.closest("[data-i]");if(b){edP=null;att=+b.dataset.i;vista=MEMBRI[att].fatto?"piano":vista;conferma=false;carica()}});
+$("#chips2").addEventListener("click",e=>{const b=e.target.closest("[data-i]");if(b){edP=null;att=+b.dataset.i;conferma=false;carica()}});
+$("#chips").addEventListener("click",e=>{const b=e.target.closest("[data-i]");if(b){edP=null;att=+b.dataset.i;conferma=false;carica()}});
 $("#nome").addEventListener("input",()=>{
   const m=MEMBRI[att]; m.nome=$("#nome").value.trim().slice(0,30)||"Persona";
   $("#lp").textContent="Profilo di "+m.nome; $("#vai").textContent="Crea il piano per "+m.nome; $("#rim").textContent="Rimuovi "+m.nome;
@@ -1218,13 +1224,13 @@ $("#nome").addEventListener("input",()=>{
 $("#agg").onclick=()=>{
   const nome=$("#nuovo").value.trim().slice(0,30)||"Persona "+(MEMBRI.length+1), base=JSON.parse(JSON.stringify(MEMBRI[0]));
   base.nome=nome; base.fatto=false; base.d={...DEF,pat:[],pasti:[...DEF.pasti],prodotti:[],riparto:{},alim:JSON.parse(JSON.stringify(MEMBRI[att].d.alim||[])),pe:[]}; base.giorni=JSON.parse(JSON.stringify(base.tpl||base.giorni)); delete base.tpl; delete base.alt0;
-  MEMBRI.push(base); att=MEMBRI.length-1; $("#nuovo").value=""; conferma=false; vista="piano"; salvaFam(); carica();
+  MEMBRI.push(base); att=MEMBRI.length-1; $("#nuovo").value=""; conferma=false; vista="spesa"; salvaFam(); carica();
   $("#msg").textContent=nome+" è stata aggiunta: inserisci i suoi dati e premi «Crea il piano».";
 };
 $("#rim").onclick=()=>{
   if(MEMBRI.length<2)return;
   if(!conferma){conferma=true;$("#rim").textContent="Conferma: rimuovi "+MEMBRI[att].nome;return}
-  MEMBRI.splice(att,1); att=0; conferma=false; vista="piano"; salvaFam(); carica();
+  MEMBRI.splice(att,1); att=0; conferma=false; vista="spesa"; salvaFam(); carica();
 };
 $("#piano").addEventListener("click",e=>{
   const b=e.target.closest("button[data-g]"); if(!b) return;
@@ -1242,7 +1248,8 @@ $("#piano").addEventListener("click",e=>{
   registra("piano",scelte.piano||PRED.piano,Math.round(900/3*3),Math.round(JSON.stringify(alt).length/3)); disegnaConsumi();
   salvaFam(); mostra();
 });
-$("#t1").onclick=()=>{vista="piano";mostra()}; $("#t2").onclick=()=>{vista="spesa";mostra()}; $("#t3").onclick=()=>{vista="famiglia";mostra()};
+$("#t2").onclick=()=>{vista="spesa";mostraSezione("archivio");mostra();window.scrollTo(0,0)}; $("#t3").onclick=()=>{vista="famiglia";mostraSezione("archivio");mostra();window.scrollTo(0,0)};
+$("#s2").onclick=()=>{vista="spesa";mostra()}; $("#s3").onclick=()=>{vista="famiglia";mostra()};
 $("#elenco").addEventListener("change",e=>e.target.closest("li").classList.toggle("fatto",e.target.checked));
 $("#copia").onclick=async()=>{
   const t=[...window._voci.filter(v=>!v.c).map(v=>`${v.n}: ${v.q} g`),...(window._totale?["Totale stimato: "+window._totale]:[])].join("\n");

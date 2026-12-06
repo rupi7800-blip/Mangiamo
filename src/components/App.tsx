@@ -304,7 +304,6 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const costiPersone = conPiano.map((m) => ({ nome: m.nome, r: riepilogoCosto((m.esito as Esito).piano, budgetDi(m.dati)) }));
   const costoFamiglia = sommaCosti(costiPersone.map((c) => c.r));
   // Senza piano la lista funziona lo stesso, con i soli prodotti aggiunti a mano.
-  const vistaAttiva = vista;
   // Cosa si può esportare: i piani e la lista della spesa, di tutta la famiglia oppure solo della persona attiva.
   // La scelta non dipende dalla scheda aperta: i file «piano» e «lista della spesa» contengono sempre tutta la famiglia, se si sceglie così.
   const esportaDi = (quali: Membro[], inFam: boolean): { persone: PersonaEsportata[]; lista?: ListaEsportata } => {
@@ -368,6 +367,35 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   };
   const haChiave = chiave.trim().length > 0;
   const occupato = lavoro !== null;
+
+  const vistaSpesa = vista === "famiglia" ? "famiglia" : "spesa";
+  // Lista della spesa (sta in «Dispensa»): ingredienti del piano della persona o di tutta la famiglia.
+  const spesaBlocco = (
+    <>
+    {vistaSpesa === "famiglia" && conPiano.length === 0 && <p className="macro">{nucleo.length === 0 ? "Nessuna persona selezionata." : "Le persone incluse non hanno ancora un piano: la lista mostra solo i prodotti aggiunti a mano."}</p>}
+    {vistaSpesa === "famiglia" && conPiano.length > 0 && (
+      <div className="scheda">
+        {conPiano.map((m) => (
+          <div className="macro" key={m.id}><b>{m.nome}</b>: {(m.esito as Esito).obiettivo.kcal} kcal al giorno, {(m.esito as Esito).avvisi.filter((a) => a.gravita !== "info").length} avvisi</div>
+        ))}
+      </div>
+    )}
+
+    {(
+      <ListaSpesa
+        famiglia={vistaSpesa === "famiglia"}
+        voci={vistaSpesa === "famiglia" ? spesaFamiglia : esito?.spesa ?? []}
+        titoloVoci={vistaSpesa === "famiglia" ? `Dai piani di ${conPiano.map((m) => m.nome).join(", ")}` : `Dal piano di ${attivo.nome}`}
+        costo={vistaSpesa === "famiglia"
+          ? (conPiano.length > 0 && <CostoFamiglia righe={costiPersone.map((c) => ({ nome: c.nome, settimanale: c.r.settimanale }))} totale={costoFamiglia} />)
+          : (costoAttivo && <CostoSpesa r={costoAttivo} />)}
+        totaleTesto={vistaSpesa === "famiglia" ? (conPiano.length > 0 ? formattaEuro(costoFamiglia.settimanale) : undefined) : (costoAttivo ? formattaEuro(costoAttivo.totale) : undefined)}
+        persone={(vistaSpesa === "famiglia" ? nucleo : membri).map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
+        attivoId={vistaSpesa === "famiglia" && !nucleo.some((m) => m.id === attivo.id) ? nucleo[0]?.id ?? attivo.id : attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi} senzaProdotti
+      />
+    )}
+    </>
+  );
 
   // Azioni per creare i piani: stesse in «Alimentazione» e «Pasti».
   const azioniCrea = (
@@ -435,23 +463,23 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       {sezione === "alimentazione" && (<>
       {(
         <section id="risultato">
-          <div className="schede" role="tablist">
-            <button className={vistaAttiva === "piano" ? "on" : ""} onClick={() => setVista("piano")}>Piano</button>
-            <button className={vistaAttiva === "spesa" ? "on" : ""} onClick={() => setVista("spesa")}>Lista della spesa</button>
-            {membri.length > 1 && <button className={vistaAttiva === "famiglia" ? "on" : ""} onClick={() => setVista("famiglia")}>Spesa famiglia</button>}
+          <div className="schede" role="group" aria-label="Piano e lista della spesa">
+            <button className="on" aria-pressed="true">Piano</button>
+            <button onClick={() => { setVista("spesa"); vaiA("archivio"); }}>Lista della spesa</button>
+            {membri.length > 1 && <button onClick={() => { setVista("famiglia"); vaiA("archivio"); }}>Spesa famiglia</button>}
           </div>
 
-          {vistaAttiva !== "famiglia" && esito && (<>
+          {esito && (<>
             <div className="scheda">
               <b>{attivo.nome}: {esito.obiettivo.kcal} kcal al giorno</b> {esito.calorieAutomatiche ? "(calcolate)" : "(scelte da te)"}
               <div className="macro">Proteine {esito.obiettivo.proteineG} g · Carboidrati {esito.obiettivo.carboidratiG} g · Grassi {esito.obiettivo.grassiG} g</div>
               {esito.consumo && <div className="macro">Token usati: {esito.consumo.input.toLocaleString("it-IT")} in ingresso, {esito.consumo.output.toLocaleString("it-IT")} in uscita</div>}
             </div>
-            {costoAttivo && vistaAttiva === "piano" && <CostoSpesa r={costoAttivo} />}
+            {costoAttivo && <CostoSpesa r={costoAttivo} />}
             {esito.avvisi.map((a, i) => <div key={i} className={`avviso ${a.gravita}`}>{a.testo}</div>)}
           </>)}
 
-          {vistaAttiva === "piano" && !esito && (
+          {!esito && (
             <div className="vuoto">
               <h3>Il piano di {attivo.nome} non è ancora pronto</h3>
               {lavoro === attivo.id ? <p>Sto preparando il piano: ci vuole qualche istante.</p> : (<>
@@ -466,7 +494,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
               </>)}
             </div>
           )}
-          {vistaAttiva === "piano" && esito?.piano.giorni.map((g, gi) => (
+          {esito?.piano.giorni.map((g, gi) => (
             <div className="scheda" key={gi}>
               <h3>{g.nome}</h3>
               {g.pasti.map((p, pi) => (
@@ -496,28 +524,6 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             </div>
           ))}
 
-          {vistaAttiva === "famiglia" && conPiano.length === 0 && <p className="macro">{nucleo.length === 0 ? "Nessuna persona selezionata." : "Le persone incluse non hanno ancora un piano: la lista mostra solo i prodotti aggiunti a mano."}</p>}
-          {vistaAttiva === "famiglia" && conPiano.length > 0 && (
-            <div className="scheda">
-              {conPiano.map((m) => (
-                <div className="macro" key={m.id}><b>{m.nome}</b>: {(m.esito as Esito).obiettivo.kcal} kcal al giorno, {(m.esito as Esito).avvisi.filter((a) => a.gravita !== "info").length} avvisi</div>
-              ))}
-            </div>
-          )}
-
-          {vistaAttiva !== "piano" && (
-            <ListaSpesa
-              famiglia={vistaAttiva === "famiglia"}
-              voci={vistaAttiva === "famiglia" ? spesaFamiglia : esito?.spesa ?? []}
-              titoloVoci={vistaAttiva === "famiglia" ? `Dai piani di ${conPiano.map((m) => m.nome).join(", ")}` : `Dal piano di ${attivo.nome}`}
-              costo={vistaAttiva === "famiglia"
-                ? (conPiano.length > 0 && <CostoFamiglia righe={costiPersone.map((c) => ({ nome: c.nome, settimanale: c.r.settimanale }))} totale={costoFamiglia} />)
-                : (costoAttivo && <CostoSpesa r={costoAttivo} />)}
-              totaleTesto={vistaAttiva === "famiglia" ? (conPiano.length > 0 ? formattaEuro(costoFamiglia.settimanale) : undefined) : (costoAttivo ? formattaEuro(costoAttivo.totale) : undefined)}
-              persone={(vistaAttiva === "famiglia" ? nucleo : membri).map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
-              attivoId={vistaAttiva === "famiglia" && !nucleo.some((m) => m.id === attivo.id) ? nucleo[0]?.id ?? attivo.id : attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi} senzaProdotti
-            />
-          )}
           <Esporta nomeApp={NOME_APP} nomeAttivo={attivo.nome} singolo={esportaSingolo} famiglia={esportaFamiglia} preferisciFamiglia={nucleo.length > 1} />
           <p className="nota"><i>Indicazioni generali, non sostituiscono il parere di medico o dietista.</i></p>
         </section>
@@ -578,6 +584,15 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
       {sezione === "archivio" && (<>
         {membri.length > 1 && <ScegliPersone id="dispensa" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
+        <fieldset id="lista-spesa"><legend>Lista della spesa</legend>
+          {membri.length > 1 && (
+            <div className="schede" role="group" aria-label="Per chi è la lista">
+              <button className={vistaSpesa === "spesa" ? "on" : ""} aria-pressed={vistaSpesa === "spesa"} onClick={() => setVista("spesa")}>Solo {attivo.nome}</button>
+              <button className={vistaSpesa === "famiglia" ? "on" : ""} aria-pressed={vistaSpesa === "famiglia"} onClick={() => setVista("famiglia")}>Tutta la famiglia</button>
+            </div>
+          )}
+          {spesaBlocco}
+        </fieldset>
         <fieldset><legend>Stagione e zona d'Italia</legend>
           <label className="spunta"><input type="checkbox" checked={!!d.soloStagione} onChange={(e) => agg("soloStagione", e.target.checked)} />Solo prodotti di stagione (frutta e verdura)</label>
           <div className="riga">
