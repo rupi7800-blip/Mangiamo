@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 
 export const SEZIONI = [
-  { id: "alimentazione", nome: "Alimentazione" },
+  { id: "alimentazione", nome: "Piano alimentare" },
   { id: "pasti", nome: "Pasti" },
   { id: "prodotti", nome: "I tuoi prodotti" },
   { id: "archivio", nome: "Dispensa" },

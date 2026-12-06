@@ -164,3 +164,11 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
 .nucleo label.spunta{border-radius:var(--r2);flex-wrap:wrap;width:100%;margin:0}
 .nucleo label.spunta .macro{flex:1 1 100%;margin:0 0 0 26px}
 .corpo>.barra-sezioni+.contenuto>.persona-attiva{padding-bottom:4px}
+.vuoto h3{margin:0 0 6px}
+.vuoto .passi{list-style:none;margin:12px auto;padding:0;max-width:520px;text-align:left;display:grid;gap:8px}
+.vuoto .passi li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--bordo);border-radius:var(--r2);background:var(--sf)}
+.vuoto .passi li button{margin-left:auto}
+.vuoto .passi li.fatto-ok{background:var(--vs);border-color:var(--v)}
+.vuoto .passi .t{flex:1 1 180px;min-width:0}
+.vuoto .passi li button{margin-left:0}
+.vuoto .passi li.fatto-ok button{background:var(--sf)}

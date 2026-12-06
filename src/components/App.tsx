@@ -304,7 +304,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const costiPersone = conPiano.map((m) => ({ nome: m.nome, r: riepilogoCosto((m.esito as Esito).piano, budgetDi(m.dati)) }));
   const costoFamiglia = sommaCosti(costiPersone.map((c) => c.r));
   // Senza piano la lista funziona lo stesso, con i soli prodotti aggiunti a mano.
-  const vistaAttiva = vista === "piano" && !esito ? "spesa" : vista;
+  const vistaAttiva = vista;
   // Cosa si può esportare: i piani e la lista della spesa, di tutta la famiglia oppure solo della persona attiva.
   // La scelta non dipende dalla scheda aperta: i file «piano» e «lista della spesa» contengono sempre tutta la famiglia, se si sceglie così.
   const esportaDi = (quali: Membro[], inFam: boolean): { persone: PersonaEsportata[]; lista?: ListaEsportata } => {
@@ -433,13 +433,10 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       <div id="pannello-sezione" role="tabpanel" aria-labelledby={`sez-${sezione}`}>
 
       {sezione === "alimentazione" && (<>
-        <form onSubmit={(e) => { e.preventDefault(); crea(false); }}>
-        {azioniCrea}
-        </form>
       {(
         <section id="risultato">
           <div className="schede" role="tablist">
-            <button className={vistaAttiva === "piano" ? "on" : ""} disabled={!esito} onClick={() => setVista("piano")}>Piano</button>
+            <button className={vistaAttiva === "piano" ? "on" : ""} onClick={() => setVista("piano")}>Piano</button>
             <button className={vistaAttiva === "spesa" ? "on" : ""} onClick={() => setVista("spesa")}>Lista della spesa</button>
             {membri.length > 1 && <button className={vistaAttiva === "famiglia" ? "on" : ""} onClick={() => setVista("famiglia")}>Spesa famiglia</button>}
           </div>
@@ -454,7 +451,21 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             {esito.avvisi.map((a, i) => <div key={i} className={`avviso ${a.gravita}`}>{a.testo}</div>)}
           </>)}
 
-          {vistaAttiva === "piano" && !esito && <p className="vuoto">Nessun piano ancora per {attivo.nome}: scegli le preferenze qui sopra e premi «Crea il piano».</p>}
+          {vistaAttiva === "piano" && !esito && (
+            <div className="vuoto">
+              <h3>Il piano di {attivo.nome} non è ancora pronto</h3>
+              {lavoro === attivo.id ? <p>Sto preparando il piano: ci vuole qualche istante.</p> : (<>
+                <p>Il piano alimentare compare qui appena lo crei. Per crearlo servono tre cose:</p>
+                <ul className="passi">
+                  <li className={haChiave ? "fatto-ok" : ""}><span aria-hidden="true">{haChiave ? "✓" : "○"}</span> <span className="t">La tua chiave IA</span> <button type="button" className="sec pic" onClick={() => vaiA("modelli")}>Modelli e consumi</button></li>
+                  <li className={riep ? "fatto-ok" : ""}><span aria-hidden="true">{riep ? "✓" : "○"}</span> <span className="t">I dati di {attivo.nome}: età (da 14 anni), peso e altezza</span> <button type="button" className="sec pic" onClick={() => vaiA("profili")}>Profili e famiglia</button></li>
+                  <li className={d.pasti.length > 0 ? "fatto-ok" : ""}><span aria-hidden="true">{d.pasti.length > 0 ? "✓" : "○"}</span> <span className="t">Almeno un pasto scelto</span> <button type="button" className="sec pic" onClick={() => vaiA("pasti")}>Pasti</button></li>
+                </ul>
+                <p>Quando è tutto pronto, vai in «Pasti» e premi «Crea il piano».</p>
+                <button type="button" onClick={() => vaiA("pasti")}>Vai a Pasti</button>
+              </>)}
+            </div>
+          )}
           {vistaAttiva === "piano" && esito?.piano.giorni.map((g, gi) => (
             <div className="scheda" key={gi}>
               <h3>{g.nome}</h3>
