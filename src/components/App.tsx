@@ -554,12 +554,6 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             <label>Budget settimanale (€) <input type="number" inputMode="numeric" value={d.budget} onChange={(e) => agg("budget", e.target.value)} /></label>
           </div>
         </fieldset>
-        <fieldset><legend>Cosa hai in casa</legend>
-          <label>Ingredienti disponibili (anche in frase, es. «due uova e 150 g di yogurt greco») <input value={d.ingredienti} onChange={(e) => agg("ingredienti", e.target.value)} /></label>
-          <div><button type="button" className="sec pic" disabled={occupato || !d.ingredienti.trim()} onClick={interpretaIngredienti}>
-            {lavoro === "estrai" ? "Leggo…" : "Interpreta con l'IA"}
-          </button></div>
-        </fieldset>
         <fieldset><legend>Quante volte a settimana</legend>
           <label>Formato alimento:volte (es. pesce:3, legumi:4) <input value={d.frequenze} onChange={(e) => agg("frequenze", e.target.value)} /></label>
           <label className="spunta"><input type="checkbox" checked={!!d.frequenzeTassative} onChange={(e) => agg("frequenzeTassative", e.target.checked)} />Tassativo: le frequenze indicate devono essere rispettate</label>
@@ -569,18 +563,6 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         {tastoSalva}
         </form>
       )}
-
-      {sezione === "prodotti" && (<>
-        <fieldset><legend>I tuoi prodotti ({attivo.nome})</legend>
-          <p className="macro">Prodotti che vuoi nella lista della spesa oltre agli ingredienti del piano (caffè, detersivo, latte…). Restano salvati finché non li togli.</p>
-          <CaricaFile tipo="prodotti" titolo="Carica una lista di prodotti che già hai"
-            aiuto="Carica una lista della spesa o un elenco di prodotti: l'IA lo legge e aggiunge i prodotti qui sotto."
-            intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviProdotti(attivo.id)} />
-          <ListaSpesa famiglia={false} voci={[]} titoloVoci="" persone={membri.map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
-            attivoId={attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi} />
-        </fieldset>
-        {tastoSalva}
-      </>)}
 
       {sezione === "archivio" && (<>
         {membri.length > 1 && <ScegliPersone id="dispensa" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
@@ -592,6 +574,20 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             </div>
           )}
           {spesaBlocco}
+        </fieldset>
+        <fieldset><legend>I tuoi prodotti ({attivo.nome})</legend>
+          <p className="macro">Prodotti che vuoi nella lista della spesa oltre agli ingredienti del piano (caffè, detersivo, latte…). Restano salvati finché non li togli.</p>
+          <CaricaFile tipo="prodotti" titolo="Carica una lista di prodotti che già hai"
+            aiuto="Carica una lista della spesa o un elenco di prodotti: l'IA lo legge e aggiunge i prodotti qui sotto."
+            intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviProdotti(attivo.id)} />
+          <ListaSpesa famiglia={false} voci={[]} titoloVoci="" persone={membri.map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
+            attivoId={attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi} />
+        </fieldset>
+        <fieldset><legend>Cosa hai in casa</legend>
+          <label>Ingredienti disponibili (anche in frase, es. «due uova e 150 g di yogurt greco») <input value={d.ingredienti} onChange={(e) => agg("ingredienti", e.target.value)} /></label>
+          <div><button type="button" className="sec pic" disabled={occupato || !d.ingredienti.trim()} onClick={interpretaIngredienti}>
+            {lavoro === "estrai" ? "Leggo…" : "Interpreta con l'IA"}
+          </button></div>
         </fieldset>
         <fieldset><legend>Stagione e zona d'Italia</legend>
           <label className="spunta"><input type="checkbox" checked={!!d.soloStagione} onChange={(e) => agg("soloStagione", e.target.checked)} />Solo prodotti di stagione (frutta e verdura)</label>
