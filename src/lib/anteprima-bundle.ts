@@ -2,7 +2,7 @@
  * Punto d'ingresso per l'anteprima (docs/index.html): raccoglie, senza altre dipendenze, il codice dell'app
  * che l'anteprima riusa tale e quale: esportazione dei file e modifica dei pasti.
  */
-import { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBITI, MIME } from "./esporta/index";
+import { costruisciDocumento, costruisciFile, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBITI, MIME } from "./esporta/index";
 import { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto } from "./pasto-utente";
 import { descriviCosto, formattaEuro } from "./spesa";
 import { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi } from "./frequenze";
@@ -16,7 +16,7 @@ import { leggiFile, ErroreFile } from "./lettura-file";
 import { evitaPiattiRipetuti, separaRipetizioni } from "./ripetizioni";
 
 (globalThis as unknown as { Mangiamo: unknown }).Mangiamo = {
-  esporta: { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBITI, MIME },
+  esporta: { costruisciDocumento, costruisciFile, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBITI, MIME },
   pasto: { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto },
   spesa: { descriviCosto, formattaEuro },
   frequenze: { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi },

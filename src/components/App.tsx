@@ -306,7 +306,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   // Senza piano la lista funziona lo stesso, con i soli prodotti aggiunti a mano.
   // Cosa si può esportare: i piani e la lista della spesa, di tutta la famiglia oppure solo della persona attiva.
   // La scelta non dipende dalla scheda aperta: i file «piano» e «lista della spesa» contengono sempre tutta la famiglia, se si sceglie così.
-  const esportaDi = (quali: Membro[], inFam: boolean): { persone: PersonaEsportata[]; lista?: ListaEsportata } => {
+  const esportaDi = (quali: Membro[], inFam: boolean): { persone: PersonaEsportata[]; lista?: ListaEsportata; senzaPiano: string[] } => {
     const conP = quali.filter((m) => m.esito);
     const persone: PersonaEsportata[] = conP.map((m) => {
       const e = m.esito as Esito;
@@ -322,7 +322,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         ? (conP.length ? `Totale stimato della famiglia: ${formattaEuro(costoF.settimanale)} a settimana` : undefined)
         : conP[0] ? descriviCosto(riepilogoCosto((conP[0].esito as Esito).piano, budgetDi(conP[0].dati))) : undefined,
     } : undefined;
-    return { persone, lista };
+    return { persone, lista, senzaPiano: quali.filter((m) => !m.esito).map((m) => m.nome) };
   };
   const esportaFamiglia = membri.length > 1 ? esportaDi(nucleo, true) : null;
   const esportaSingolo = esportaDi([attivo], false);

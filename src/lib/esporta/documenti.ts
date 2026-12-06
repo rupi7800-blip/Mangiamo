@@ -103,6 +103,39 @@ export function costruisciDocumento(o: {
   };
 }
 
+export type FileDaEsportare = { nome: string; documento: Documento };
+
+/**
+ * I file da creare. Per una persona sola: un file solo (come richiesto).
+ * Per più persone: un file di piano per ciascuna e un solo file di spesa, con il totale della famiglia.
+ */
+export function costruisciFile(o: {
+  nomeApp: string; data: Date; ambito: Ambito; persone: PersonaEsportata[]; lista?: ListaEsportata; formato: Formato;
+}): FileDaEsportare[] {
+  const { nomeApp, data, ambito, persone, lista, formato } = o;
+  if (persone.length <= 1) {
+    const documento = costruisciDocumento({ nomeApp, data, ambito, persone, lista });
+    return [{ nome: nomeFile({ nomeApp, ambito, persone: persone.map((p) => p.nome), data, formato }), documento }];
+  }
+  const file: FileDaEsportare[] = [];
+  const usati = new Set<string>();
+  if (ambito !== "spesa") {
+    for (const p of persone) {
+      let nome = nomeFile({ nomeApp, ambito: "piano", persone: [p.nome], data, formato }), n = 2;
+      while (usati.has(nome)) nome = nomeFile({ nomeApp, ambito: "piano", persone: [`${p.nome} ${n++}`], data, formato });
+      usati.add(nome);
+      file.push({ nome, documento: costruisciDocumento({ nomeApp, data, ambito: "piano", persone: [p], famiglia: true }) });
+    }
+  }
+  if (ambito !== "piano" && lista) {
+    file.push({
+      nome: nomeFile({ nomeApp, ambito: "spesa", persone: persone.map((p) => p.nome), data, formato }),
+      documento: costruisciDocumento({ nomeApp, data, ambito: "spesa", persone, lista, famiglia: true }),
+    });
+  }
+  return file;
+}
+
 const senzaAccenti = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "");
 export const slug = (t: string) => senzaAccenti(t).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "file";
 

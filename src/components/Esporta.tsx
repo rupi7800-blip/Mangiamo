@@ -3,7 +3,7 @@ import { useState } from "react";
 import { AMBITI, ETICHETTA_FORMATO, FORMATI, type Ambito, type Formato, type ListaEsportata, type PersonaEsportata } from "@/lib/esporta/index";
 
 /** Salva il piano e/o la lista della spesa in PDF, Excel, Word o testo. Tutto avviene sul dispositivo. */
-type Contenuto = { persone: PersonaEsportata[]; lista?: ListaEsportata };
+type Contenuto = { persone: PersonaEsportata[]; lista?: ListaEsportata; senzaPiano?: string[] };
 export default function Esporta({ nomeApp, nomeAttivo, singolo, famiglia: fam, preferisciFamiglia }: {
   nomeApp: string; nomeAttivo: string; singolo: Contenuto; famiglia: Contenuto | null; preferisciFamiglia: boolean;
 }) {
@@ -12,6 +12,7 @@ export default function Esporta({ nomeApp, nomeAttivo, singolo, famiglia: fam, p
   const sceltaPer = fam && preferisciFamiglia ? per : "singolo";
   const { persone, lista } = sceltaPer === "famiglia" && fam ? fam : singolo;
   const famiglia = sceltaPer === "famiglia";
+  const senzaPiano = sceltaPer === "famiglia" && fam ? fam.senzaPiano ?? [] : [];
   const [ambito, setAmbito] = useState<Ambito>("tutto");
   const [lavoro, setLavoro] = useState<Formato | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; testo: string } | null>(null);
@@ -27,10 +28,15 @@ export default function Esporta({ nomeApp, nomeAttivo, singolo, famiglia: fam, p
     try {
       const E = await import("@/lib/esporta/index"); // si carica solo quando serve
       const data = new Date();
-      const doc = E.costruisciDocumento({ nomeApp, data, ambito, persone, lista: serveLaLista ? lista : undefined, famiglia });
-      const nome = E.nomeFile({ nomeApp, ambito, persone: persone.map((p) => p.nome), data, formato });
-      E.scarica(nome, formato, E.genera(doc, formato));
-      setMsg({ ok: true, testo: `Creato ${nome}` });
+      const file = E.costruisciFile({ nomeApp, data, ambito, persone, lista: serveLaLista ? lista : undefined, formato });
+      if (!file.length) throw new Error("vuoto");
+      const pronti = file.map((f) => ({ nome: f.nome, dati: E.genera(f.documento, formato) }));
+      // Più file: si scaricano uno dopo l'altro, con una breve pausa, perché il browser non ne scarti qualcuno.
+      for (let i = 0; i < pronti.length; i++) {
+        if (i) await new Promise((r) => setTimeout(r, 450));
+        E.scarica(pronti[i].nome, formato, pronti[i].dati);
+      }
+      setMsg({ ok: true, testo: pronti.length === 1 ? `Creato ${pronti[0].nome}` : `Creati ${pronti.length} file: ${pronti.map((f) => f.nome).join(", ")}. Se ne mancano, consenti lo scaricamento di più file.` });
     } catch {
       setMsg({ ok: false, testo: "Non sono riuscito a creare il file. Riprova." });
     }
@@ -60,6 +66,14 @@ export default function Esporta({ nomeApp, nomeAttivo, singolo, famiglia: fam, p
           </button>
         ))}
       </div>
+      {famiglia && persone.length > 1 && (
+        <p className="macro">
+          {ambito === "spesa" ? "Verrà creato un file con la lista della spesa di tutta la famiglia."
+            : ambito === "piano" ? `Verranno creati ${persone.length} file di piano, uno per persona.`
+            : `Verranno creati ${persone.length} file di piano, uno per persona, e un file con la lista della spesa di tutta la famiglia.`}
+        </p>
+      )}
+      {senzaPiano.length > 0 && <p className="macro">Senza piano, quindi non inclusi: {senzaPiano.join(", ")}.</p>}
       {manca && <p className="macro">{manca}</p>}
       {msg && <p className={msg.ok ? "macro" : "avviso grave"} role={msg.ok ? "status" : "alert"}>{msg.testo}</p>}
     </div>
