@@ -51,3 +51,16 @@ describe("varietà dei pasti", () => {
     expect(analizzaPiano(piano, { ...r, giorni: 1, pastiPerGiorno: ["pranzo"] }, ob).some((a) => a.testo.includes("c'era già nei piani precedenti"))).toBe(true);
   });
 });
+
+import { ingredientiDiFila } from "./varieta";
+describe("ingredientiDiFila", () => {
+  const pasto = (n: string) => ({ tipo: "pranzo", nome: "x", ingredienti: [{ nome: n, grammi: 100 }], kcal: 1, proteine: 1, carboidrati: 1, grassi: 1, minuti: 1, costoEuro: 1, procedimento: "" });
+  const giorno = (nome: string, n: string) => ({ nome, pasti: [pasto(n)] });
+  it("trova ingredienti in 3 giorni di fila", () => {
+    const r = ingredientiDiFila({ giorni: [giorno("Lunedì", "spinaci"), giorno("Martedì", "spinaci"), giorno("Mercoledì", "spinaci"), giorno("Giovedì", "zucchine")] });
+    expect(r.map((x) => x.alimento)).toEqual(["spinaci"]);
+  });
+  it("2 giorni vanno bene", () => {
+    expect(ingredientiDiFila({ giorni: [giorno("Lunedì", "spinaci"), giorno("Martedì", "spinaci"), giorno("Mercoledì", "zucchine")] })).toEqual([]);
+  });
+});

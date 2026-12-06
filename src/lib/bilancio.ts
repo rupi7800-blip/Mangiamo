@@ -5,7 +5,7 @@ import { valutaQualita } from "./qualita";
 import { giornoHa } from "./frequenze";
 import { fuoriStagione, NOME_ZONA } from "./stagione";
 import { trovaDaEvitare } from "./da-evitare";
-import { giaProposti, ingredientiTroppoRipetuti } from "./varieta";
+import { giaProposti, ingredientiTroppoRipetuti, ingredientiDiFila } from "./varieta";
 import { pastiDaFile } from "./piani-esempio";
 import { fontiPasti, minimoDaFile, NOMI_PRIORITA } from "./priorita";
 
@@ -56,6 +56,8 @@ export function analizzaPiano(
   for (const x of ingredientiTroppoRipetuti(piano).slice(0, 6))
     // Solo fonti proteiche, pasta e riso fanno rifare il piano all'IA (non con frequenze obbligatorie, che hanno la precedenza); gli altri ingredienti sono un'indicazione.
     avvisi.push({ gravita: x.principale && !r.frequenzeTassative ? "attenzione" : "info", testo: `«${x.alimento}» compare in ${x.volte} pasti nella settimana (al massimo ${x.massimo}): varia gli ingredienti principali.` });
+  for (const x of ingredientiDiFila(piano).slice(0, 6))
+    avvisi.push({ gravita: r.frequenzeTassative ? "info" : "attenzione", testo: `«${x.alimento}» c'è in ${x.giorni.length} giorni di fila (${x.giorni.join(", ")}): cambia verdure e ingredienti da un giorno all'altro, al massimo 2 giorni consecutivi.` });
   // Se l'utente ha scelto come distribuire le calorie, ogni pasto deve avvicinarsi alla sua quota.
   if (r.ripartoPasti) {
     const previste = kcalPerPasto(obiettivo.kcal, r.pastiPerGiorno, r.ripartoPasti);

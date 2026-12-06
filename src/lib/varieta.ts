@@ -87,3 +87,32 @@ export function ingredientiTroppoRipetuti(piano: Piano): { alimento: string; vol
   }
   return [...conta].filter(([, v]) => v.volte > v.massimo).map(([alimento, v]) => ({ alimento, ...v })).sort((a, b) => Number(b.principale) - Number(a.principale) || b.volte - a.volte);
 }
+
+/**
+ * Ingredienti (verdure comprese) che tornano in 3 o più giorni di fila: il piano deve cambiare da un giorno all'altro.
+ * Condimenti, alimenti comuni e pasti dell'utente esclusi.
+ */
+export function ingredientiDiFila(piano: Piano): { alimento: string; giorni: string[] }[] {
+  const perAlimento = new Map<string, boolean[]>();
+  piano.giorni.forEach((g, n) => {
+    for (const p of g.pasti) {
+      if (p.manuale) continue;
+      for (const i of p.ingredienti) {
+        const a = chiaveAlimento(i);
+        if (!a || COMUNI.some((c) => a === c || a.startsWith(`${c} `))) continue;
+        const v = perAlimento.get(a) ?? new Array<boolean>(piano.giorni.length).fill(false);
+        v[n] = true; perAlimento.set(a, v);
+      }
+    }
+  });
+  const fuori: { alimento: string; giorni: string[] }[] = [];
+  for (const [alimento, v] of perAlimento) {
+    let inizio = 0;
+    for (let n = 0; n <= v.length; n++) {
+      if (n < v.length && v[n]) continue;
+      if (n - inizio >= 3) { fuori.push({ alimento, giorni: piano.giorni.slice(inizio, n).map((g) => g.nome) }); }
+      inizio = n + 1;
+    }
+  }
+  return fuori.sort((a, b) => b.giorni.length - a.giorni.length);
+}
