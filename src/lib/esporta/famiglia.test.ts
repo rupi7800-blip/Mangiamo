@@ -23,12 +23,12 @@ describe("esportazione di tutta la famiglia", () => {
     const doc = costruisciDocumento({ nomeApp: "Mangiamo", data: d, ambito: "tutto", persone: [persona("Anna"), persona("Luca")], lista, famiglia: true });
     expect(doc.sezioni.map((s) => s.titolo)).toEqual(["Piano di Anna", "Piano di Luca", "Lista della spesa", "Note"]);
   });
-  it("foglio ridotto: una sola sezione con nome, giorno, pasto, piatto e ingredienti con le quantità", () => {
+  it("foglio ridotto: una sola sezione con giorno, pasto, nome, piatto e ingredienti con le quantità", () => {
     const doc = costruisciDocumento({ nomeApp: "Mangiamo", data: d, ambito: "tutto", persone: [persona("Anna"), persona("Luca")], lista, famiglia: true, ridotto: true });
     expect(doc.sezioni.map((s) => s.titolo)).toEqual(["Piano della famiglia", "Lista della spesa", "Note"]);
     const t = doc.sezioni[0].blocchi[0];
-    expect(t.tipo === "tabella" && t.intestazioni).toEqual(["Nome", "Giorno", "Pasto", "Piatto", "Ingredienti e quantità"]);
-    expect(t.tipo === "tabella" && t.righe).toEqual([["Anna", "Lunedì", "pranzo", "Riso", "riso 80 g"], ["Luca", "Lunedì", "pranzo", "Riso", "riso 80 g"]]);
+    expect(t.tipo === "tabella" && t.intestazioni).toEqual(["Giorno", "Pasto", "Nome", "Piatto", "Ingredienti e quantità"]);
+    expect(t.tipo === "tabella" && t.righe).toEqual([["lunedì", "pranzo", "anna", "riso", "riso 80 gr"], ["lunedì", "pranzo", "luca", "riso", "riso 80 gr"]]);
     for (const f of FORMATI) expect(genera(doc, f).length).toBeGreaterThan(50);
   });
 });

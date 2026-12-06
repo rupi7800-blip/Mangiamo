@@ -84,22 +84,30 @@ function sezioneSpesa(l: ListaEsportata): Sezione {
   return { titolo: "Lista della spesa", blocchi };
 }
 
-/** Un solo foglio ridotto per tutta la famiglia: nome, giorno, pasto, piatto e ingredienti con le quantità di ciascuno. */
+const ORDINE_PASTI = ["colazione", "spuntino", "pranzo", "merenda", "cena"];
+const postoPasto = (t: string): number => { const i = ORDINE_PASTI.indexOf(t.toLowerCase()); return i < 0 ? ORDINE_PASTI.length : i; };
+
+/** Un solo foglio ridotto: giorno, pasto, nome, piatto, ingredienti e quantità.
+ *  Righe in ordine di giorno, poi di pasto; per ogni pasto tutte le persone una dopo l'altra. */
 function sezioneRidotta(persone: PersonaEsportata[]): Sezione {
   const giorni: string[] = [];
   persone.forEach((p) => p.piano.giorni.forEach((g) => { if (!giorni.includes(g.nome)) giorni.push(g.nome); }));
   const righe: string[][] = [];
   for (const gn of giorni) {
-    for (const p of persone) {
+    const voci: { pasto: string; pos: number; ordine: number; riga: string[] }[] = [];
+    let ordine = 0;
+    persone.forEach((p, ip) => {
       const g = p.piano.giorni.find((x) => x.nome === gn);
-      for (const x of g?.pasti ?? []) {
-        righe.push([p.nome, gn, x.tipo, x.nome, x.ingredienti.map((i) => `${i.nome} ${quant(i.grammi)} g`).join(", ")]);
-      }
-    }
+      (g?.pasti ?? []).forEach((x) => {
+        voci.push({ pasto: x.tipo, pos: postoPasto(x.tipo), ordine: ip * 1000 + ordine++, riga: [gn.toLowerCase(), x.tipo.toLowerCase(), p.nome.toLowerCase(), x.nome.toLowerCase(), x.ingredienti.map((i) => `${i.nome.toLowerCase()} ${quant(i.grammi)} gr`).join(" ")] });
+      });
+    });
+    voci.sort((a, b) => a.pos - b.pos || (a.pos === ORDINE_PASTI.length ? a.pasto.localeCompare(b.pasto) : 0) || a.ordine - b.ordine);
+    voci.forEach((v) => righe.push(v.riga));
   }
   return {
     titolo: "Piano della famiglia",
-    blocchi: [{ tipo: "tabella", intestazioni: ["Nome", "Giorno", "Pasto", "Piatto", "Ingredienti e quantità"], larghezze: [1.2, 1.2, 1.2, 3, 5], righe }],
+    blocchi: [{ tipo: "tabella", intestazioni: ["Giorno", "Pasto", "Nome", "Piatto", "Ingredienti e quantità"], larghezze: [1.2, 1.2, 1.2, 3, 5], righe }],
   };
 }
 

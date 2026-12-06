@@ -22,6 +22,8 @@ import { leggiFile, ErroreFile } from "./lettura-file";
 import * as ricerca from "./ricerca";
 import * as daEvitare from "./da-evitare";
 import { applicaPastiFissi, nomiGiorni, perTipo, pulisciPastiFissi } from "./pasti-fissi";
+import { generaPianoInterno, sostituisciPastoInterno } from "./motore/motore";
+import { CIBI } from "./motore/cibi";
 import { evitaPiattiRipetuti, separaRipetizioni } from "./ripetizioni";
 
 (globalThis as unknown as { Mangiamo: unknown }).Mangiamo = {
@@ -35,5 +37,6 @@ import { evitaPiattiRipetuti, separaRipetizioni } from "./ripetizioni";
   frequenze: { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi },
   memoria: { leggiProtetto, scriviProtetto },
   stagione, alimenti, pianiEsempio, prodotti, speseReali, priorita, backup, cartellaBackup, MIN_PASSPHRASE, lettura: { leggiFile, ErroreFile },
+  motore: { generaPianoInterno, sostituisciPastoInterno, categorie: Object.fromEntries(CIBI.map((c) => [c.nome, c.cat])) },
   ripetizioni: { alimentiRipetuti, pastiRipetuti, separaRipetizioni, evitaPiattiRipetuti },
 };
