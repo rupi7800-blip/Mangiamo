@@ -4,7 +4,6 @@
  * poi calcola le quantità in grammi per avvicinarsi alle calorie e ai macronutrienti dell'obiettivo.
  */
 import type { Piano, Richiesta } from "../schema";
-import { GIORNI_SETTIMANA } from "../schema";
 import type { Macro } from "../nutrition";
 import { kcalPerPasto } from "../nutrition";
 import { gruppoDiNome, valutaPasto } from "../qualita";
@@ -14,6 +13,7 @@ import { giorniAttesi, giorniDistribuiti, pastoHa, èPrincipale } from "../frequ
 import { quotaDaFile } from "../priorita";
 import { CIBI, haFlag, haRuolo, parole, trovaCibo, type Cibo } from "./cibi";
 
+const GIORNI_SETTIMANA = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"] as const;
 type Pasto = Piano["giorni"][0]["pasti"][0];
 type Mira = "p" | "k" | "g";
 type Comp = { cibo: Cibo; g: number; mira?: Mira; min?: number; max?: number };
@@ -183,7 +183,7 @@ function principale(st: Stato, d: number, tipo: string, f: { p?: Cibo; c?: Cibo;
   for (const x of f.extra) st.giorni[d].cibi.add(x.nome);
   const v1 = verdure[0], vn = v1 ? v1.breve : "verdure";
   let nome: string, minuti: number;
-  const cottura = COTTURE[prot.cat] ? scelto(st, COTTURE[prot.cat]) : "";
+  const cottura = COTTURE[prot.cat] && prot.nome !== "bresaola" && prot.nome !== "tonno al naturale" ? scelto(st, COTTURE[prot.cat]) : "";
   if (prot.cat === "uova") { nome = `Frittata di ${vn}${carbo ? ` con ${carbo.breve}` : ""}`; minuti = 15; }
   else if (prot.cat === "legumi" && carbo && èPrimo(carbo)) { nome = `${maiuscola(carbo.breve)} e ${prot.breve} con ${vn}`; minuti = 25; }
   else if (prot.cat === "legumi") { nome = `${maiuscola(prot.breve)} con ${vn}${carbo ? ` e ${carbo.breve}` : ""}`; minuti = 20; }
@@ -196,7 +196,7 @@ function principale(st: Stato, d: number, tipo: string, f: { p?: Cibo; c?: Cibo;
   const comps: Comp[] = [variabile(prot, "p", st.limiteP ? Math.max(25, prot.min * 0.3) : prot.min, prot.max)];
   if (carbo) {
     const poco = st.poco ? 0.6 : st.grasso > 0.36 ? 0.85 : 1;
-    comps.push(variabile(carbo, "k", carbo.min * (st.poco ? 0.5 : 1), carbo.max * (carbo.cat === "tuberi" ? 1.2 : 1.3) * poco));
+    comps.push(variabile(carbo, "k", carbo.min * (st.poco ? 0.5 : 1), carbo.max * (carbo.cat === "tuberi" ? 1 : 1.3) * poco));
   }
   if (st.poco || st.grasso > 0.36) {
     const lato = scegli(st, d, st.ammessi.filter((c) => c.nome === "avocado" || c.ruoli === "N"));
