@@ -5,7 +5,7 @@ export const SEZIONI = [
   { id: "alimentazione", nome: "Alimentazione" },
   { id: "pasti", nome: "Pasti" },
   { id: "prodotti", nome: "I tuoi prodotti" },
-  { id: "archivio", nome: "Stagione e archivio alimenti" },
+  { id: "archivio", nome: "Dispensa" },
   { id: "profili", nome: "Profili e famiglia" },
   { id: "modelli", nome: "Modelli e consumi" },
 ] as const;

@@ -245,7 +245,7 @@ details.scheda>summary::-webkit-details-marker{display:none}
   </div>
 
   <div class="sez" data-sez="archivio" role="tabpanel" hidden>
-    <fieldset><legend>Stagione e archivio alimenti</legend>
+    <fieldset><legend>Stagione e zona d'Italia</legend>
       <label class="sp" for="soloS"><input type="checkbox" id="soloS">Solo prodotti di stagione (frutta e verdura)</label>
       <div class="riga">
         <label for="stag">Stagione<select id="stag"><option value="">Quella di oggi</option><option>primavera</option><option>estate</option><option>autunno</option><option>inverno</option></select></label>
@@ -1234,7 +1234,7 @@ $("#copia").onclick=async()=>{
 };
 
 /* ---------- Sezioni con barra (stesse dell'app: src/components/BarraSezioni.tsx) ---------- */
-const SEZIONI=[["alimentazione","Alimentazione"],["pasti","Pasti"],["prodotti","I tuoi prodotti"],["archivio","Stagione e archivio alimenti"],["profili","Profili e famiglia"],["modelli","Modelli e consumi"]];
+const SEZIONI=[["alimentazione","Alimentazione"],["pasti","Pasti"],["prodotti","I tuoi prodotti"],["archivio","Dispensa"],["profili","Profili e famiglia"],["modelli","Modelli e consumi"]];
 const IC=Object.fromEntries(Object.entries({alimentazione:"M12 21c-4 0-7-3-7-7 0-3 2-5 4-5 1.3 0 2 .6 3 .6s1.7-.6 3-.6c2 0 4 2 4 5 0 4-3 7-7 7zM12 8.5C12 6 13.5 4 16 3.5",pasti:"M7 3v7a2 2 0 0 0 2 2v9M11 3v7a2 2 0 0 1-2 2M5 3v7M17 21V3c-2 1-3.5 4-3.5 8 0 1.5 1.2 2.5 3.5 2.5",prodotti:"M3 6h18l-2 12H5L3 6zM8 6a4 4 0 0 1 8 0",archivio:"M12 3v18M12 8c0-3 2.5-5 6-5 0 3.5-2 6-6 6M12 14c0-2.5-2-4.5-5-4.5 0 3 1.8 5 5 5",profili:"M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.3M15.5 5.2a3.5 3.5 0 0 1 0 6.6",modelli:"M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"}).map(([k,d])=>[k,'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>']));
 let sezioneAtt="alimentazione";
 try{const s=localStorage.getItem("mangiamo-sez"); if(SEZIONI.some(x=>x[0]===s))sezioneAtt=s}catch(e){}
