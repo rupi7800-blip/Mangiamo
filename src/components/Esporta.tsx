@@ -57,7 +57,7 @@ export default function Esporta({ nomeApp, nomeAttivo, singolo, famiglia: fam, p
       {famiglia && persone.length > 1 && serveIlPiano && (
         <label className="spunta">
           <input type="checkbox" checked={ridotto} onChange={(e) => { setRidotto(e.target.checked); setMsg(null); }} />
-          Un unico foglio ridotto per il piano della famiglia (nome, giorno, pasto, piatto, ingredienti e quantità)
+          Un unico foglio ridotto per il piano della famiglia (giorno, pasto, nome, piatto, ingredienti e quantità)
         </label>
       )}
       <div className="riga">
