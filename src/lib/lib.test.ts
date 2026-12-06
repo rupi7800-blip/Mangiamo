@@ -34,7 +34,7 @@ describe("bilancio", () => {
   const tre = (nome: string) => ["colazione", "pranzo", "cena"].map((tipo) => ({ ...pasto(920, nome, 40, 100, 40), tipo, ingredienti: [{ nome: tipo === "cena" ? nome : tipo === "pranzo" ? "mela" : "avena", grammi: 100 }] }));
   it("nessun avviso grave se il piano è in linea", () => {
     // ogni giorno ha pasti diversi (regola «mai lo stesso pasto nella settimana»)
-    const piano = { giorni: GIORNI_SETTIMANA.map((nome, i) => ({ nome, pasti: tre("pesce").map((p) => ({ ...p, nome: `${p.nome} ${p.tipo} ${i}`, ingredienti: [...p.ingredienti, { nome: `contorno ${i}`, grammi: 50 }] })) })) };
+    const piano = { giorni: GIORNI_SETTIMANA.map((nome, i) => ({ nome, pasti: tre("pesce").map((p) => ({ ...p, nome: `${p.nome} ${p.tipo} ${i}`, ingredienti: [...p.ingredienti.map((x) => ({ ...x, nome: i % 2 ? x.nome : `${x.nome} ${i}` })), { nome: `contorno ${i}`, grammi: 50 }] })) })) };
     const a = analizzaPiano(piano, r, obiettivo);
     expect(a.filter((x) => x.gravita !== "info")).toEqual([]);
   });

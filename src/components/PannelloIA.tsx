@@ -21,6 +21,19 @@ export default function PannelloIA({ scelte, cambia, registro, azzera }: {
   const n = (x: number) => x.toLocaleString("it-IT");
 
   return (
+    <>
+    <fieldset><legend>Come elaborare i piani</legend>
+      <div className="chips" role="radiogroup" aria-label="Come elaborare i piani">
+        <label className="spunta"><input type="radio" name="motore" checked={!scelte.interno} onChange={() => cambia({ ...scelte, interno: false })} />Con l'IA</label>
+        <label className="spunta"><input type="radio" name="motore" checked={scelte.interno === true} onChange={() => cambia({ ...scelte, interno: true })} />Solo software interno (senza IA)</label>
+      </div>
+      <p className="macro">
+        {scelte.interno
+          ? "L'IA è spenta: i piani li compone il software dell'app, con le tue liste, i tuoi file, le tue regole e un archivio di alimenti con i valori nutrizionali. Non serve la chiave, non si spende nulla e funziona anche senza rete. Le quantità sono calcolate, le ricette non ci sono."
+          : "I piani li compone l'IA con la tua chiave Anthropic, tenendo conto dei tuoi dati. Passa al software interno per non usare l'IA e non spendere token."}
+        {" "}La lettura di scontrini in immagine o PDF richiede comunque l'IA.
+      </p>
+    </fieldset>
     <fieldset><legend>Modelli e consumi</legend>
       <p className="macro">Scegli quale modello di intelligenza artificiale usare per ogni compito. I più accurati costano di più: i prezzi sono nel tuo account Anthropic.</p>
       {COMPITI.map((c) => (
@@ -48,5 +61,6 @@ export default function PannelloIA({ scelte, cambia, registro, azzera }: {
         )}
       {righe.length > 0 && <button type="button" className="sec pic" onClick={azzera}>Azzera i consumi</button>}
     </fieldset>
+    </>
   );
 }

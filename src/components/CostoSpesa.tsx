@@ -28,7 +28,7 @@ export function CostoSpesa({ r }: { r: RiepilogoCosto }) {
           Budget settimanale {formattaEuro(r.budget)}: {r.differenza >= 0 ? `restano ${formattaEuro(r.differenza)}` : `superato di ${formattaEuro(-r.differenza)}`}
         </div>
       )}
-      <div className="macro">Stima sui prezzi medi, calcolata dall&apos;IA: comprende anche gli ingredienti che hai già in casa.</div>
+      <div className="macro">Stima sui prezzi medi: comprende anche gli ingredienti che hai già in casa.</div>
     </div>
   );
 }
@@ -47,7 +47,7 @@ export function CostoFamiglia({ righe, totale }: {
           Budget della famiglia {formattaEuro(totale.budget)}: {totale.differenza >= 0 ? `restano ${formattaEuro(totale.differenza)}` : `superato di ${formattaEuro(-totale.differenza)}`}
         </div>
       )}
-      <div className="macro">Stima sui prezzi medi, calcolata dall&apos;IA: comprende anche gli ingredienti che hai già in casa.</div>
+      <div className="macro">Stima sui prezzi medi: comprende anche gli ingredienti che hai già in casa.</div>
     </div>
   );
 }

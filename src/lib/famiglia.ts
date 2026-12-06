@@ -11,6 +11,7 @@ import { pulisciDaEvitare, citaVoce } from "./da-evitare";
 import { pulisciPastiFissi, type PastoFisso } from "./pasti-fissi";
 import { pulisciPianiEsempio, type PianoEsempio } from "./piani-esempio";
 import { pulisciPrezzi, type PrezzoReale } from "./spese-reali";
+import { èPriorita } from "./priorita";
 import { alimentiPerRichiesta, pulisciAlimenti, type AlimentoArchivio } from "./alimenti";
 
 /** Valori dei campi del modulo di una persona (i numeri restano testo finché non si invia). */
@@ -29,6 +30,7 @@ export type Dati = {
   zona: string; // "" = tutta Italia
   storicoPiatti: string[]; // piatti degli ultimi piani: non si riproppongono
   daEvitare: string[]; // alimenti o piatti che non vuole mangiare
+  priorita: string; // da dove prendere i pasti: "miei" (dati dell'utente), "web" o "ia" (vale per tutta la famiglia)
   pastiFissi: PastoFisso[]; // pasti preferiti scritti dall'utente, con i giorni in cui mangiarli
   pastiFamiglia: string; // "diversi" | "uguali" | "quantita": come si preparano i pasti per più persone (vale per tutta la famiglia)
   incluso: boolean; // fa parte del piano e della spesa della famiglia (false = escluso dalla selezione)
@@ -46,7 +48,7 @@ export type Membro = { id: string; nome: string; dati: Dati; esito: Esito | null
 export const DATI_INIZIALI: Dati = {
   sesso: "uomo", eta: "40", peso: "75", altezza: "175", attivita: "moderata", obiettivo: "mantenere",
   alimentazione: "mediterranea", patologie: [], esigenze: "", kcal: "",
-  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", frequenzeTassative: false, prodotti: [], spese: [], riparto: {}, alimenti: [], pianiEsempio: [], soloStagione: false, stagione: "", zona: "", pastiFamiglia: "diversi", pastiFissi: [], daEvitare: [], storicoPiatti: [], incluso: true,
+  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", frequenzeTassative: false, prodotti: [], spese: [], riparto: {}, alimenti: [], pianiEsempio: [], soloStagione: false, stagione: "", zona: "", pastiFamiglia: "diversi", pastiFissi: [], daEvitare: [], priorita: "ia", storicoPiatti: [], incluso: true,
 };
 
 /** Identificativo UUID v4 (serve anche all'archivio online). */
@@ -104,6 +106,7 @@ export function costruisciCorpo(d: Dati, variaPerCasuale = false) {
       stagione,
       ...((ZONE as readonly string[]).includes(d.zona) ? { zona: d.zona } : {}),
     } : {}),
+    priorita: èPriorita(d.priorita) ? d.priorita : "ia",
     ...(archivio.length ? { archivioAlimenti: archivio } : {}),
     ...(pianiEsempio.length ? { pianiEsempio: pianiEsempio.map(({ nome, testo, piatti }) => ({ nome, testo, ...(piatti?.length ? { piatti } : {}) })) } : {}),
   };

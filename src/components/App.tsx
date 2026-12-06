@@ -5,6 +5,7 @@ import { ALIMENTAZIONI, ATTIVITA, OBIETTIVI, PATOLOGIE, TIPI_PASTO } from "@/lib
 import type { Archivio } from "@/lib/archivio";
 import { sommaConsumo, type Consumi, type Scelte } from "@/lib/modelli";
 import { riepilogoFabbisogno } from "@/lib/fabbisogno";
+import { creaPianoInterno, cambiaPastoInterno } from "@/lib/motore/piano-interno";
 import PannelloIA, { type Registro } from "./PannelloIA";
 import { leggiProtetto, scriviProtetto } from "@/lib/memoria";
 import ListaSpesa from "./ListaSpesa";
@@ -26,6 +27,11 @@ import { aggiungiDaEvitare } from "@/lib/da-evitare";
 import DaEvitare from "./DaEvitare";
 import RicercaWeb from "./RicercaWeb";
 import PastiFissi from "./PastiFissi";
+import PrioritaFonti from "./PrioritaFonti";
+import PiattiMiei from "./PiattiMiei";
+import RiepilogoListe from "./RiepilogoListe";
+import { tuttiIPiatti } from "@/lib/piani-esempio";
+import PannelloBackup, { useBackup } from "./Backup";
 import { ricordaPiano } from "@/lib/varieta";
 import { applicaPastiFissi } from "@/lib/pasti-fissi";
 import EditorPasto from "./EditorPasto";
@@ -41,7 +47,7 @@ import { inTesto, ripartoPredefinito } from "@/lib/riparto";
 import { descriviProdotto, type ProdottoSpesa } from "@/lib/prodotti";
 import { NOME_ZONA, STAGIONI, ZONE, prodottiDiStagione, stagioneCorrente, type Stagione, type Zona } from "@/lib/stagione";
 import {
-  budgetDi, costruisciCorpo, giorniValidi, membriDelNucleo, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
+  DATI_INIZIALI, budgetDi, costruisciCorpo, giorniValidi, membriDelNucleo, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
 } from "@/lib/famiglia";
 
 const CHIAVE = CHIAVE_IA;
@@ -212,6 +218,22 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     });
   };
   const azzeraConsumi = () => { setRegistro({}); scrivi(CONSUMI, null); };
+
+  // Backup: i dati di adesso (stesso formato di quelli salvati sul dispositivo) e il ripristino da un backup.
+  const attivoRef = useRef(attivoId); attivoRef.current = attivoId;
+  const scelteRef = useRef(scelte); scelteRef.current = scelte;
+  const registroRef = useRef(registro); registroRef.current = registro;
+  const backup = useBackup({
+    condiviso: !!archivio.condiviso,
+    leggi: () => ({ famiglia: { membri: membriRef.current, attivo: attivoRef.current }, modelli: scelteRef.current as Record<string, unknown>, consumi: registroRef.current as Record<string, unknown> }),
+    ripristina: async (c) => {
+      await archivio.salva(c.famiglia.membri); // se non riesce, i dati attuali restano intatti
+      ultimoSalvato.current = JSON.stringify(c.famiglia.membri);
+      setMembri(c.famiglia.membri); setAttivoId(c.famiglia.attivo); setPrimoAvvio(false);
+      cambiaScelte(c.modelli as Scelte); setRegistro(c.consumi as Registro); scrivi(CONSUMI, JSON.stringify(c.consumi));
+    },
+  });
+  const interno = scelte.interno === true;
   const intestazioni = (): Record<string, string> => ({
     "content-type": "application/json",
     ...(chiave.trim() ? { "x-chiave-ia": chiave.trim() } : {}),
@@ -230,7 +252,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
   function aggiungi(e: React.FormEvent) {
     e.preventDefault();
-    const m = nuovoMembro(nuovoNome || `Persona ${membri.length + 1}`);
+    const m = nuovoMembro(nuovoNome || `Persona ${membri.length + 1}`, { ...DATI_INIZIALI, priorita: membri[0]?.dati.priorita ?? "ia", pastiFamiglia: membri[0]?.dati.pastiFamiglia ?? "diversi" });
     setMembri((p) => [...p, m]); setAttivoId(m.id); setNuovoNome(""); setVista("piano"); setConferma(false);
   }
   function rimuovi() {
@@ -242,15 +264,25 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const scegli = (id: string) => { setEditor(null); setAttivoId(id); setConferma(false); setErrore(""); setPresi([]); };
 
   /** Crea il piano di una persona. Restituisce false se c'è stato un errore. */
-  async function creaPer(m: Membro): Promise<Esito | null> {
+  async function creaPer(m: Membro, grezzo?: { piano?: Esito }): Promise<Esito | null> {
     const corpo = costruisciCorpo(m.dati, true);
     setLavoro(m.id);
     try {
-      const res = await fetch("/api/piano", { method: "POST", headers: intestazioni(), body: JSON.stringify(corpo) });
-      const dati = await res.json();
-      if (!res.ok) { setErrore(`${m.nome}: ${dati.errore || "Errore"}`); return null; }
-      registra(dati.consumi);
-      let nuovo = { ...dati, richiesta: corpo } as Esito;
+      let nuovo: Esito;
+      if (interno) {
+        // Senza IA: il piano lo compone il software, qui nel browser.
+        await new Promise((ok) => setTimeout(ok, 30)); // lascia disegnare «Preparo i piani…»
+        const out = creaPianoInterno(corpo);
+        if ("errore" in out) { setErrore(`${m.nome}: ${out.errore}`); return null; }
+        nuovo = out.esito;
+      } else {
+        const res = await fetch("/api/piano", { method: "POST", headers: intestazioni(), body: JSON.stringify(corpo) });
+        const dati = await res.json();
+        if (!res.ok) { setErrore(`${m.nome}: ${dati.errore || "Errore"}`); return null; }
+        registra(dati.consumi);
+        nuovo = { ...dati, richiesta: corpo } as Esito;
+      }
+      if (grezzo) grezzo.piano = nuovo; // il piano senza pasti fissi: gli altri non devono ereditare quelli di questa persona
       // I pasti fissi dell'utente entrano nei giorni scelti, poi si rifanno controlli e spesa (senza IA).
       if (m.dati.pastiFissi?.length) nuovo = ricalcolaEsito(nuovo, applicaPastiFissi(nuovo.piano, m.dati.pastiFissi));
       modifica(m.id, (x) => ({ ...x, esito: nuovo, dati: { ...x.dati, storicoPiatti: ricordaPiano(x.dati.storicoPiatti ?? [], nuovo.piano) } }));
@@ -261,7 +293,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
   async function crea(tutti: boolean) {
     if (inCorso.current) return;
-    if (!chiave.trim()) { setErrore("Inserisci prima la tua chiave IA."); return; }
+    if (!interno && !chiave.trim()) { setErrore("Inserisci prima la tua chiave IA, oppure scegli «Solo software interno» in Modelli e consumi."); return; }
     setEditor(null);
     inCorso.current = true; setErrore(""); setPresi([]);
     try {
@@ -269,12 +301,16 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       if (tutti && modo !== "diversi" && nucleo.length > 1) {
         // Pasti uguali: l'IA prepara un solo piano (sulla persona attiva, se è nel nucleo) e per gli altri si adattano le quantità.
         const rif = nucleo.find((m) => m.id === attivo.id) ?? nucleo[0];
-        const base = await creaPer(rif);
-        if (base) for (const m of nucleo) {
+        const grezzo: { piano?: Esito } = {};
+        const base = await creaPer(rif, grezzo);
+        if (base && grezzo.piano) for (const m of nucleo) {
           if (m.id === rif.id) continue;
-          const e = derivaEsito(base, m, modo);
+          let e = derivaEsito(grezzo.piano, m, modo);
           if (!e) { setErrore(`${m.nome}: controlla i dati del profilo.`); break; }
-          modifica(m.id, (x) => ({ ...x, esito: e }));
+          // Ognuno ha solo i propri pasti fissi.
+          if (m.dati.pastiFissi?.length) e = ricalcolaEsito(e, applicaPastiFissi(e.piano, m.dati.pastiFissi));
+          const finale = e;
+          modifica(m.id, (x) => ({ ...x, esito: finale }));
         }
       } else for (const m of tutti ? nucleo : [attivo]) if (!(await creaPer(m))) break;
       setVista("piano");
@@ -289,6 +325,11 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     setEditor(null);
     inCorso.current = true; setLavoro("pasto"); setErrore("");
     try {
+      if (interno) {
+        const out = cambiaPastoInterno(esito, giorno, pasto);
+        if ("errore" in out) setErrore(out.errore); else modifica(attivo.id, (m) => ({ ...m, esito: out.esito }));
+        return;
+      }
       const res = await fetch("/api/sostituisci", {
         method: "POST", headers: intestazioni(), body: JSON.stringify({ richiesta: esito.richiesta, piano: esito.piano, giorno, pasto }),
       });
@@ -412,6 +453,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     applica(id, (m) => ({ ...m, dati: { ...m.dati, alimenti: lista } }));
     return `${n === 0 ? "nessun alimento trovato" : n === 1 ? "aggiunto 1 alimento" : `aggiunti ${n} alimenti`} all'archivio${pieno ? " (l'archivio è pieno)" : ""}.`;
   };
+  /** Apre una sezione e porta alla lista scelta. */
+  const vaiAElenco = (sez: Sezione, id: string) => { vaiA(sez); setTimeout(() => document.getElementById(id)?.scrollIntoView?.({ behavior: "smooth", block: "start" }), 120); };
   const haChiave = chiave.trim().length > 0;
   const occupato = lavoro !== null;
 
@@ -447,6 +490,10 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   // Azioni per creare i piani: stesse in «Alimentazione» e «Pasti».
   const azioniCrea = (
     <div className="crea">
+      <label className="spunta" style={{ alignSelf: "flex-start" }}>
+        <input type="checkbox" checked={interno} onChange={(e) => cambiaScelte({ ...scelte, interno: e.target.checked })} />
+        Solo software interno (IA spenta)
+      </label>
       {membri.length > 1 && <ScegliPasti id="crea" modo={modoFam} cambia={scegliModo} />}
       <button className="invio" disabled={occupato || d.pasti.length === 0}>
         {lavoro === attivo.id ? "Preparo il piano…" : `Crea il piano per ${attivo.nome}`}
@@ -532,7 +579,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
               {lavoro === attivo.id ? <p>Sto preparando il piano: ci vuole qualche istante.</p> : (<>
                 <p>Il piano alimentare compare qui appena lo crei. Per crearlo servono tre cose:</p>
                 <ul className="passi">
-                  <li className={haChiave ? "fatto-ok" : ""}><span aria-hidden="true">{haChiave ? "✓" : "○"}</span> <span className="t">La tua chiave IA</span> <button type="button" className="sec pic" onClick={() => vaiA("modelli")}>Modelli e consumi</button></li>
+                  <li className={haChiave || interno ? "fatto-ok" : ""}><span aria-hidden="true">{haChiave || interno ? "✓" : "○"}</span> <span className="t">{interno ? "Software interno (senza IA)" : "La tua chiave IA, oppure il software interno"}</span> <button type="button" className="sec pic" onClick={() => vaiA("modelli")}>Modelli e consumi</button></li>
                   <li className={riep ? "fatto-ok" : ""}><span aria-hidden="true">{riep ? "✓" : "○"}</span> <span className="t">I dati di {attivo.nome}: età (da 14 anni), peso e altezza</span> <button type="button" className="sec pic" onClick={() => vaiA("profili")}>Profili e famiglia</button></li>
                   <li className={d.pasti.length > 0 ? "fatto-ok" : ""}><span aria-hidden="true">{d.pasti.length > 0 ? "✓" : "○"}</span> <span className="t">Almeno un pasto scelto</span> <button type="button" className="sec pic" onClick={() => vaiA("pasti")}>Pasti</button></li>
                 </ul>
@@ -579,6 +626,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       </>)}
 
       {sezione === "pasti" && (<>
+      <PrioritaFonti valore={membri[0]?.dati.priorita ?? "ia"}
+        cambia={(p) => setMembri((prec) => prec.map((x) => ({ ...x, dati: { ...x.dati, priorita: p } })))} />
         <form onSubmit={(e) => { e.preventDefault(); crea(false); }}>
         <fieldset><legend>Quali pasti</legend>
           <p className="macro">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
@@ -609,7 +658,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         {azioniCrea}
         {tastoSalva}
         </form>
-        <fieldset><legend>I miei pasti fissi</legend>
+        <fieldset id="elenco-fissi"><legend>I miei pasti fissi</legend>
           <p className="macro">Pasti scritti da te, catalogati per tipo. Scegli in quali giorni mangiarli: il piano li userà al posto di quelli proposti.</p>
           <PastiFissi fissi={d.pastiFissi ?? []} cambia={(v) => agg("pastiFissi", v)}
             applica={esito ? () => cambiaPiano((p) => applicaPastiFissi(p, d.pastiFissi ?? [])) : undefined} />
@@ -618,6 +667,14 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
       {sezione === "archivio" && (<>
         {membri.length > 1 && <ScegliPersone id="dispensa" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
+        <RiepilogoListe nome={attivo.nome} voci={[
+          { etichetta: "alimenti in archivio", n: (d.alimenti ?? []).length, vai: () => vaiAElenco("archivio", "elenco-alimenti"), aiuto: "Aggiungi gli alimenti che usi" },
+          { etichetta: "prodotti della spesa", n: d.prodotti.length, vai: () => vaiAElenco("archivio", "elenco-prodotti"), aiuto: "Scrivi cosa ti serve" },
+          { etichetta: "prezzi reali", n: (d.spese ?? []).length, vai: () => vaiAElenco("archivio", "elenco-spese"), aiuto: "Carica uno scontrino" },
+          { etichetta: "piatti miei", n: tuttiIPiatti(d.pianiEsempio ?? []).length, vai: () => vaiAElenco("profili", "elenco-piatti"), aiuto: "Carica un piano o scrivili" },
+          { etichetta: "pasti fissi", n: (d.pastiFissi ?? []).length, vai: () => vaiAElenco("pasti", "elenco-fissi"), aiuto: "Aggiungi i tuoi pasti" },
+          { etichetta: "cose da non mangiare", n: (d.daEvitare ?? []).length, vai: () => vaiAElenco("profili", "elenco-evitare"), aiuto: "Elenca ciò che eviti" },
+        ]} />
         <fieldset><legend>Cerca alimenti e ricette</legend>
           <RicercaWeb diStagione={[...stagioneOra.frutta, ...stagioneOra.verdura]}
             aggiungiProdotto={(nome) => {
@@ -642,7 +699,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           )}
           {spesaBlocco}
         </fieldset>
-        <fieldset><legend>I tuoi prodotti ({attivo.nome})</legend>
+        <fieldset id="elenco-prodotti"><legend>I tuoi prodotti ({attivo.nome})</legend>
           <p className="macro">Prodotti che vuoi nella lista della spesa oltre agli ingredienti del piano (caffè, detersivo, latte…). Restano salvati finché non li togli.</p>
           <CaricaFile tipo="prodotti" titolo="Carica una lista di prodotti che già hai"
             aiuto="Carica una lista della spesa o un elenco di prodotti: l'IA lo legge e aggiunge i prodotti qui sotto."
@@ -650,7 +707,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <ListaSpesa famiglia={false} voci={[]} titoloVoci="" persone={membri.map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
             attivoId={attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi} />
         </fieldset>
-        <fieldset><legend>Le tue spese reali ({attivo.nome})</legend>
+        <fieldset id="elenco-spese"><legend>Le tue spese reali ({attivo.nome})</legend>
           <CaricaFile tipo="spese" titolo="Carica scontrini o liste delle spese"
             aiuto="Carica uno scontrino (foto PNG o PDF), un estratto del supermercato o un foglio con le tue spese: l'IA legge prodotto, quantità e importo, e l'app calcola il costo reale dei piani con i tuoi prezzi."
             intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviSpese(attivo.id)} />
@@ -737,13 +794,14 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             aiuto="Carica quello che hai: piani alimentari, liste della spesa, elenchi di alimenti o di cose che non mangi. L'IA capisce da sola cosa contiene ogni file e lo mette al suo posto."
             intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviAuto(attivo.id)} />
         </fieldset>
-        <fieldset><legend>Cosa {attivo.nome} non vuole mangiare</legend>
+        <fieldset id="elenco-evitare"><legend>Cosa {attivo.nome} non vuole mangiare</legend>
           <DaEvitare nome={attivo.nome} elenco={d.daEvitare ?? []} cambia={(v) => agg("daEvitare", v)} />
         </fieldset>
           <CaricaFile tipo="piani" titolo={`Carica i piani di alimentazione che già hai (${attivo.nome})`}
             aiuto="Carica i piani alimentari che già possiedi: l'IA li legge e li prende ad esempio per creare i nuovi, senza copiarli."
             intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviPiano(attivo.id)} />
-          <PianiEsempio piani={d.pianiEsempio ?? []} togli={(id) => modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, pianiEsempio: togliPianoEsempio(m.dati.pianiEsempio ?? [], id) } }))} />
+          <PianiEsempio piani={(d.pianiEsempio ?? []).filter((p) => p.id !== "piatti-miei")} togli={(id) => modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, pianiEsempio: togliPianoEsempio(m.dati.pianiEsempio ?? [], id) } }))} />
+          <PiattiMiei piani={d.pianiEsempio ?? []} cambia={(l) => agg("pianiEsempio", l)} />
         {membri.length > 1 && (
           <button type="button" className="invio sec" style={{ marginTop: 8 }} onClick={rimuovi}>
             {conferma ? `Conferma: rimuovi ${attivo.nome}` : `Rimuovi ${attivo.nome}`}
@@ -768,6 +826,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         <p className="macro">La chiave resta nel tuo browser, cifrata, e viene inviata solo per creare il piano. Non viene salvata sul server.
           Puoi crearla su console.anthropic.com.</p>
       </fieldset>
+      <PannelloBackup b={backup} />
 
       <PannelloIA scelte={scelte} cambia={cambiaScelte} registro={registro} azzera={azzeraConsumi} />
       <details className="scheda info-dati">

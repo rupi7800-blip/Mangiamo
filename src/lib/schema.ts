@@ -32,6 +32,10 @@ export const richiestaSchema = z.object({
   // Stili e ingredienti scelti a caso a ogni piano, per variare davvero.
   spunti: z.array(z.string().trim().min(1).max(120)).max(8).default([]),
   daEvitare: z.array(z.string().trim().min(1).max(60)).max(60).default([]),
+  // Da dove prendere i pasti: dati dell'utente, database del web o IA (con quale precedenza).
+  priorita: z.enum(["miei", "web", "ia"]).default("ia"),
+  // Ricette dei database del web scelte dal SERVER per questa richiesta (il browser non le manda).
+  ideeWeb: z.array(z.string().trim().min(1).max(200)).max(30).default([]),
   giorni: z.number().int().min(1).max(7).default(7), // da 1 a 7 giorni, a partire da lunedì
   pastiPerGiorno: z.array(z.enum(TIPI_PASTO)).min(1).max(5)
     .refine((a) => new Set(a).size === a.length, "Pasti ripetuti").default(["colazione", "pranzo", "cena"]),

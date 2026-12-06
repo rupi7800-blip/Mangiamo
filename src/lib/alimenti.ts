@@ -73,6 +73,6 @@ export function regolaArchivio(lista: { nome: string; stagioni: Stagione[] }[] |
   if (!lista?.length) return "";
   const elenco = lista.map((a) => `${a.nome} (${a.stagioni.length ? a.stagioni.join("/") : "tutto l'anno"})`).join("; ");
   return "ARCHIVIO ALIMENTI DELL'UTENTE: crea le combinazioni dei pasti partendo prima di tutto da questi alimenti, che l'utente ha scelto e di cui ha indicato la stagione: " +
-    `${elenco}. Combinali in piatti reali, vari e senza ripetere lo stesso piatto; usa tutta la varietà dell'archivio, non sempre gli stessi. ` +
+    `${elenco}. Combinali in piatti reali, vari e senza ripetere lo stesso piatto; usa tutta la varietà dell'archivio, non sempre gli stessi: ruota gli alimenti, ognuno va usato almeno una volta nella settimana finché i pasti bastano (verdure comprese: porri, radicchio e le altre scelte dall'utente non vanno trascurate). ` +
     "Aggiungi alimenti che non sono nell'archivio solo se servono a completare un piatto o a rispettare le altre regole.";
 }

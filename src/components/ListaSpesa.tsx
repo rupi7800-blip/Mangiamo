@@ -2,6 +2,8 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { VoceSpesa } from "@/lib/spesa";
+import { cercaIn } from "@/lib/elenchi";
+import BarraElenco from "./BarraElenco";
 import {
   MAX_NOME_PRODOTTO, MAX_PRODOTTI, UNITA, aggiungiProdotto, descriviProdotto, preparaProdotto, testoSpesa, type ProdottoSpesa,
 } from "@/lib/prodotti";
@@ -24,6 +26,7 @@ export default function ListaSpesa({ voci, titoloVoci, costo, totaleTesto, perso
   const [unita, setUnita] = useState("");
   const [msg, setMsg] = useState("");
   const [copiato, setCopiato] = useState(false);
+  const [ricerca, setRicerca] = useState("");
 
   const visibili = famiglia ? persone : persone.filter((p) => p.id === attivoId);
   const tutti = senzaProdotti ? [] : visibili.flatMap((p) => p.prodotti.map((x) => ({ ...x, di: p })));
@@ -42,13 +45,16 @@ export default function ListaSpesa({ voci, titoloVoci, costo, totaleTesto, perso
   const sposta = (di: PersonaProdotti, id: string, f: (p: ProdottoSpesa) => ProdottoSpesa | null) =>
     cambia(di.id, di.prodotti.flatMap((p) => (p.id === id ? (f(p) ? [f(p) as ProdottoSpesa] : []) : [p])));
   const presiCount = tutti.filter((p) => p.preso).length;
+  const vociF = cercaIn(voci, ricerca, (v) => v.nome), tuttiF = cercaIn(tutti, ricerca, (p) => p.nome);
+  const totaleVoci = voci.length + tutti.length, trovate = vociF.length + tuttiF.length;
 
   return (
     <div className="scheda spesa">
       {costo}
+      {totaleVoci > 0 && <BarraElenco ricerca={ricerca} cambia={setRicerca} mostrate={trovate} totale={totaleVoci} etichetta="voci della lista" segnaposto="es. pasta" soglia={10} />}
       {voci.length > 0 && (<>
         <h4 style={{ margin: "0 0 4px" }}>{titoloVoci}</h4>
-        <ul>{voci.map((v) => (
+        <ul className="compatto">{vociF.map((v) => (
           <li key={v.nome} className={presi.includes(v.nome) ? "fatto" : ""}>
             <label className="spunta" style={{ border: 0, background: "none" }}>
               <input type="checkbox" checked={presi.includes(v.nome)}
@@ -60,10 +66,10 @@ export default function ListaSpesa({ voci, titoloVoci, costo, totaleTesto, perso
       </>)}
 
       {!senzaProdotti && (<>
-      <h4 style={{ margin: "12px 0 4px" }}>{famiglia ? "Prodotti aggiunti dalla famiglia" : "I tuoi prodotti"}</h4>
+      <h4 style={{ margin: "12px 0 4px" }}>{famiglia ? "Prodotti aggiunti dalla famiglia" : "I tuoi prodotti"} ({tutti.length}{presiCount ? `, ${presiCount} già presi` : ""})</h4>
       {tutti.length === 0
         ? <p className="macro">Nessun prodotto aggiunto: scrivi qui sotto quello che ti serve (caffè, detersivo, latte 1,5 l…).</p>
-        : <ul>{tutti.map((p) => (
+        : <ul className="compatto">{tuttiF.map((p) => (
           <li key={p.id} className={p.preso ? "fatto" : ""}>
             <label className="spunta" style={{ border: 0, background: "none" }}>
               <input type="checkbox" checked={!!p.preso} onChange={() => sposta(p.di, p.id, (x) => ({ ...x, preso: !x.preso }))} />

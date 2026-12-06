@@ -5,8 +5,10 @@ import { valutaQualita } from "./qualita";
 import { giornoHa } from "./frequenze";
 import { fuoriStagione, NOME_ZONA } from "./stagione";
 import { trovaDaEvitare } from "./da-evitare";
-import { giaProposti, ingredientiTroppoRipetuti } from "./varieta";
+import { giaProposti, ingredientiTroppoRipetuti, ingredientiDiFila } from "./varieta";
 import { pastiDaFile } from "./piani-esempio";
+import { coperturaAlimenti } from "./copertura";
+import { fontiPasti, minimoDaFile, NOMI_PRIORITA } from "./priorita";
 
 export type Avviso = { gravita: "info" | "attenzione" | "grave"; testo: string };
 
@@ -38,16 +40,31 @@ export function analizzaPiano(
   // File dell'utente: i suoi piatti devono ritrovarsi nel piano (e non contano come «già proposti»).
   const daFile = pastiDaFile(piano, r.pianiEsempio);
   if (daFile.totale > 0) {
-    const minimo = Math.ceil(daFile.totale / 3);
+    // Il minimo dipende dalla priorità scelta, ma non supera i piatti diversi che l'utente ha (un piatto non si ripete).
+    const minimo = minimoDaFile(daFile.totale, daFile.piattiDiversi, r.priorita);
     avvisi.push(daFile.usati >= minimo
       ? { gravita: "info", testo: `Dai tuoi file: ${daFile.usati} pasti su ${daFile.totale} riprendono i piatti che hai caricato.` }
       : { gravita: "attenzione", testo: `Dai tuoi file: solo ${daFile.usati} pasti su ${daFile.totale} riprendono i piatti che hai caricato (almeno ${minimo}): usa di più i suoi piatti, con gli stessi ingredienti principali.` });
+  }
+  // Da dove vengono i pasti: informazione (non fa rifare il piano).
+  if (r.priorita !== "ia" || daFile.totale > 0) {
+    const f = fontiPasti(piano, daFile.dove, [...(r.archivioAlimenti ?? []).map((a) => a.nome), ...r.ingredienti]);
+    if (f.totale > 0)
+      avvisi.push({ gravita: "info", testo: `Fonti dei pasti (${NOMI_PRIORITA[r.priorita].ordine}): ${f.file} dai tuoi file, ${f.archivio} dagli alimenti del tuo archivio, ${f.altro} completati con web o IA.` });
   }
   for (const x of giaProposti(piano, r.piattiRecenti ?? []).filter((x) => !daFile.dove.includes(x.dove)).slice(0, 6))
     avvisi.push({ gravita: "attenzione", testo: `${x.dove}: «${x.nome}» c'era già nei piani precedenti: proponi un piatto nuovo.` });
   for (const x of ingredientiTroppoRipetuti(piano).slice(0, 6))
     // Solo fonti proteiche, pasta e riso fanno rifare il piano all'IA (non con frequenze obbligatorie, che hanno la precedenza); gli altri ingredienti sono un'indicazione.
     avvisi.push({ gravita: x.principale && !r.frequenzeTassative ? "attenzione" : "info", testo: `«${x.alimento}» compare in ${x.volte} pasti nella settimana (al massimo ${x.massimo}): varia gli ingredienti principali.` });
+  for (const x of ingredientiDiFila(piano).slice(0, 6))
+    avvisi.push({ gravita: r.frequenzeTassative ? "info" : "attenzione", testo: `«${x.alimento}» c'è in ${x.giorni.length} giorni di fila (${x.giorni.join(", ")}): cambia verdure e ingredienti da un giorno all'altro, al massimo 2 giorni consecutivi.` });
+  // Gli alimenti scelti dall'utente (archivio e ingredienti in casa) devono davvero comparire, a rotazione.
+  {
+    const c = coperturaAlimenti(piano, [...(r.archivioAlimenti ?? []).map((x) => x.nome), ...r.ingredienti]);
+    if (c.usati < c.richiesti)
+      avvisi.push({ gravita: r.frequenzeTassative ? "info" : "attenzione", testo: `Nel piano compaiono solo ${c.usati} degli alimenti scelti dall'utente (ne servono almeno ${c.richiesti}). Mai usati: ${c.nonUsati.slice(0, 25).join(", ")}. Inseriscili nei pasti a rotazione, giorni diversi, al posto delle verdure e degli ingredienti ripetuti.` });
+  }
   // Se l'utente ha scelto come distribuire le calorie, ogni pasto deve avvicinarsi alla sua quota.
   if (r.ripartoPasti) {
     const previste = kcalPerPasto(obiettivo.kcal, r.pastiPerGiorno, r.ripartoPasti);
