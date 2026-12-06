@@ -70,6 +70,14 @@ export function prodottiDiStagione(s: Stagione, z?: Zona): { frutta: string[]; v
   return { frutta: f(FRUTTA), verdura: f(VERDURA) };
 }
 
+/** Se il testo (nome di un alimento o di un prodotto) è frutta o verdura fresca di cui si conosce la stagione: quando è di stagione. null se non lo è o se è un prodotto lavorato. */
+export function stagioniDi(testo: string, z?: Zona): { nome: string; stagioni: Stagione[] } | null {
+  if (!testo.trim() || LAVORATI.test(testo)) return null;
+  const p = [...FRUTTA, ...VERDURA].find((x) => x.cerca.test(testo));
+  if (!p) return null;
+  return { nome: p.nome, stagioni: STAGIONI.filter((s) => disponibile(p, s, z)) };
+}
+
 /** Frase per l'IA: stagione, zona, cosa usare e cosa evitare. Vuota se la scelta di stagione non è attiva. */
 export function regolaStagione(o: { soloStagione?: boolean; stagione?: Stagione; zona?: Zona }): string {
   if (!o.soloStagione || !o.stagione) return "";

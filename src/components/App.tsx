@@ -15,7 +15,7 @@ import CaricaFile from "./CaricaFile";
 import PianiEsempio from "./PianiEsempio";
 import { aggiungiAlimento, preparaAlimento } from "@/lib/alimenti";
 import { aggiungiPianoEsempio, togliPianoEsempio } from "@/lib/piani-esempio";
-import { aggiungiProdotto, preparaProdotto } from "@/lib/prodotti";
+import { MAX_PRODOTTI, aggiungiProdotto, preparaProdotto } from "@/lib/prodotti";
 import type { RisultatoImportazione } from "@/lib/importa";
 import RipartoPasti from "./RipartoPasti";
 import Esporta from "./Esporta";
@@ -23,6 +23,7 @@ import ScegliPasti from "./ScegliPasti";
 import PulsanteSalva from "./PulsanteSalva";
 import { derivaEsito, modoPasti, type ModoPasti } from "@/lib/pasti-famiglia";
 import DaEvitare from "./DaEvitare";
+import RicercaWeb from "./RicercaWeb";
 import PastiFissi from "./PastiFissi";
 import { ricordaPiano } from "@/lib/varieta";
 import { applicaPastiFissi } from "@/lib/pasti-fissi";
@@ -35,7 +36,7 @@ import { CostoFamiglia, CostoSpesa } from "./CostoSpesa";
 import { descriviCosto, formattaEuro, riepilogoCosto, sommaCosti } from "@/lib/spesa";
 import { inTesto, ripartoPredefinito } from "@/lib/riparto";
 import { descriviProdotto, type ProdottoSpesa } from "@/lib/prodotti";
-import { NOME_ZONA, STAGIONI, ZONE, stagioneCorrente } from "@/lib/stagione";
+import { NOME_ZONA, STAGIONI, ZONE, prodottiDiStagione, stagioneCorrente, type Stagione, type Zona } from "@/lib/stagione";
 import {
   budgetDi, costruisciCorpo, giorniValidi, membriDelNucleo, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
 } from "@/lib/famiglia";
@@ -170,6 +171,9 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
   const attivo = membri.find((m) => m.id === attivoId) ?? membri[0];
   const d = attivo.dati;
+  const stagioneOra = prodottiDiStagione(
+    (STAGIONI as readonly string[]).includes(d.stagione) ? (d.stagione as Stagione) : stagioneCorrente(),
+    (ZONE as readonly string[]).includes(d.zona) ? (d.zona as Zona) : undefined);
   const esito = attivo.esito;
   const riep = riepilogoFabbisogno(d);
   const salvaChiave = () => {
@@ -577,6 +581,21 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
       {sezione === "archivio" && (<>
         {membri.length > 1 && <ScegliPersone id="dispensa" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
+        <fieldset><legend>Cerca alimenti e ricette</legend>
+          <RicercaWeb diStagione={[...stagioneOra.frutta, ...stagioneOra.verdura]}
+            aggiungiProdotto={(nome) => {
+              const p = preparaProdotto(nome, "", "");
+              const nuova = p ? aggiungiProdotto(attivo.dati.prodotti, p) : null;
+              if (!nuova) return `La lista è piena: al massimo ${MAX_PRODOTTI} prodotti per persona.`;
+              cambiaProdotti(attivo.id, nuova); return `Aggiunto alla lista della spesa di ${attivo.nome}.`;
+            }}
+            aggiungiAlimento={(nome, stagioni) => {
+              const a = preparaAlimento(nome, stagioni);
+              const nuova = a ? aggiungiAlimento(d.alimenti ?? [], a) : null;
+              if (!nuova) return "L'archivio è pieno.";
+              agg("alimenti", nuova); return `«${a?.nome}» è nell'archivio alimenti di ${attivo.nome}.`;
+            }} />
+        </fieldset>
         <fieldset id="lista-spesa"><legend>Lista della spesa</legend>
           {membri.length > 1 && (
             <div className="schede" role="group" aria-label="Per chi è la lista">

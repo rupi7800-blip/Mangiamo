@@ -14,12 +14,14 @@ import * as alimenti from "./alimenti";
 import * as pianiEsempio from "./piani-esempio";
 import * as prodotti from "./prodotti";
 import { leggiFile, ErroreFile } from "./lettura-file";
+import * as ricerca from "./ricerca";
 import * as daEvitare from "./da-evitare";
 import { applicaPastiFissi, nomiGiorni, perTipo, pulisciPastiFissi } from "./pasti-fissi";
 import { evitaPiattiRipetuti, separaRipetizioni } from "./ripetizioni";
 
 (globalThis as unknown as { Mangiamo: unknown }).Mangiamo = {
   daEvitare,
+  ricerca,
   varieta: { ...varieta, firmaNome, usoIngredientiPrincipali },
   pastiFissi: { applicaPastiFissi, nomiGiorni, perTipo, pulisciPastiFissi },
   esporta: { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBITI, MIME },
