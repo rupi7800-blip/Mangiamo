@@ -81,7 +81,7 @@ export default function ArchivioAlimenti({ alimenti, cambia }: { alimenti: Alime
               : <button type="button" className="sec pic" onClick={() => setConferma(true)}>Togli i {scelti.length} scelti</button>)}
           </>}
         </div>
-        <ul className="archivio-alimenti">
+        <ul className="archivio-alimenti compatto">
           {voci.map((a) => (
             <li key={a.id}>
               {selezione && <input type="checkbox" aria-label={`Scegli ${a.nome}`} checked={scelti.includes(a.id)} onChange={() => { setScelti((l) => alterna(l, a.id)); setConferma(false); }} />}{" "}

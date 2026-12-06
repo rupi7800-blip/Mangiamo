@@ -44,9 +44,9 @@ export default function SpeseReali({ prezzi, cambia, nome }: { prezzi: PrezzoRea
           <label>Ordine <select value={ordine} onChange={(e) => setOrdine(e.target.value as Ordine)}>
             <option value="az">Dalla A alla Z</option><option value="caro">Dal più caro</option><option value="economico">Dal più economico</option></select></label>
         </div>
-        <ul style={{ listStyle: "none", padding: 0 }}>
+        <ul className="compatto">
           {voci.map((p) => (
-            <li key={p.id} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", padding: "4px 0" }}>
+            <li key={p.id}>
               <b>{p.nome}</b>
               {inModifica?.id === p.id ? (<>
                 <input aria-label={`Nuovo prezzo di ${p.nome} al chilo`} inputMode="decimal" style={{ width: 90 }} value={inModifica.valore} autoFocus

@@ -172,3 +172,12 @@ table.consumi td:nth-child(n+3),table.consumi th:nth-child(n+3){text-align:right
 .vuoto .passi .t{flex:1 1 180px;min-width:0}
 .vuoto .passi li button{margin-left:0}
 .vuoto .passi li.fatto-ok button{background:var(--sf)}
+
+/* Elenchi lunghi: schede piccole su più colonne, con scorrimento dentro la lista (non su tutta la pagina) */
+.compatto{list-style:none;margin:8px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;max-height:min(52vh,440px);overflow-y:auto;overscroll-behavior:contain}
+.spesa .compatto li,.compatto li{border:1px solid var(--bordo);border-radius:var(--r2);padding:4px 8px;background:var(--sf);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 6px;min-width:0}
+.compatto li label,.compatto li label.spunta{flex:1 1 0;min-width:0;padding:2px 0;font-size:14px;line-height:1.25;overflow-wrap:anywhere}
+.compatto li button.pic{padding:2px 9px;min-height:30px;font-size:13px}
+.compatto li.fatto{opacity:.6}
+.compatto li>div{flex:1 1 100%}
+.compatto li input[type=checkbox]{flex:0 0 auto}
