@@ -26,6 +26,12 @@ export const richiestaSchema = z.object({
   esigenze: z.string().max(300).optional(), // es. "turni di notte", "gara di ciclismo"
   kcalManuali: z.number().int().min(1000).max(6000).optional(),
   ingredienti: z.array(z.string().trim().min(1).max(80)).max(80).default([]),
+  // Alimenti o piatti che la persona non vuole mangiare: mai nel piano.
+  // Piatti dei piani precedenti di questa persona (con gli ingredienti principali): non vanno riproposti.
+  piattiRecenti: z.array(z.string().trim().min(1).max(120)).max(60).default([]),
+  // Stili e ingredienti scelti a caso a ogni piano, per variare davvero.
+  spunti: z.array(z.string().trim().min(1).max(120)).max(8).default([]),
+  daEvitare: z.array(z.string().trim().min(1).max(60)).max(60).default([]),
   giorni: z.number().int().min(1).max(7).default(7), // da 1 a 7 giorni, a partire da lunedì
   pastiPerGiorno: z.array(z.enum(TIPI_PASTO)).min(1).max(5)
     .refine((a) => new Set(a).size === a.length, "Pasti ripetuti").default(["colazione", "pranzo", "cena"]),
@@ -40,6 +46,11 @@ export const richiestaSchema = z.object({
   // Se vero, le frequenze sono un obbligo e non solo un desiderio.
   frequenzeTassative: z.boolean().optional(),
   // Solo frutta e verdura di stagione: stagione e zona d'Italia guidano la scelta dell'IA e il controllo del piano.
+  // Piani alimentari che l'utente già possiede (riassunti): l'IA li prende ad esempio.
+  pianiEsempio: z.array(z.object({
+    nome: z.string().trim().min(1).max(120), testo: z.string().trim().min(1).max(2500),
+    piatti: z.array(z.object({ pasto: z.string().max(20), nome: z.string().min(1).max(100), ingredienti: z.array(z.string().max(40)).max(8) })).max(80).optional(),
+  })).max(5).optional(),
   // Alimenti dell'archivio dell'utente (con le loro stagioni): base delle combinazioni dei pasti.
   archivioAlimenti: z.array(z.object({
     nome: z.string().trim().min(1).max(60),

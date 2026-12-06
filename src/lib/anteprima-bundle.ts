@@ -6,15 +6,30 @@ import { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBI
 import { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto } from "./pasto-utente";
 import { descriviCosto, formattaEuro } from "./spesa";
 import { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi } from "./frequenze";
-import { alimentiRipetuti, pastiRipetuti } from "./qualita";
+import { alimentiRipetuti, pastiRipetuti, firmaNome, usoIngredientiPrincipali } from "./qualita";
+import * as varieta from "./varieta";
 import { leggiProtetto, scriviProtetto } from "./memoria";
+import * as stagione from "./stagione";
+import * as alimenti from "./alimenti";
+import * as pianiEsempio from "./piani-esempio";
+import * as prodotti from "./prodotti";
+import * as speseReali from "./spese-reali";
+import { leggiFile, ErroreFile } from "./lettura-file";
+import * as ricerca from "./ricerca";
+import * as daEvitare from "./da-evitare";
+import { applicaPastiFissi, nomiGiorni, perTipo, pulisciPastiFissi } from "./pasti-fissi";
 import { evitaPiattiRipetuti, separaRipetizioni } from "./ripetizioni";
 
 (globalThis as unknown as { Mangiamo: unknown }).Mangiamo = {
+  daEvitare,
+  ricerca,
+  varieta: { ...varieta, firmaNome, usoIngredientiPrincipali },
+  pastiFissi: { applicaPastiFissi, nomiGiorni, perTipo, pulisciPastiFissi },
   esporta: { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBITI, MIME },
   pasto: { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto },
   spesa: { descriviCosto, formattaEuro },
   frequenze: { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi },
   memoria: { leggiProtetto, scriviProtetto },
+  stagione, alimenti, pianiEsempio, prodotti, speseReali, lettura: { leggiFile, ErroreFile },
   ripetizioni: { alimentiRipetuti, pastiRipetuti, separaRipetizioni, evitaPiattiRipetuti },
 };

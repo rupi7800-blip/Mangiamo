@@ -4,6 +4,7 @@ import { giorniAttesi, type VincoliGiorno } from "./frequenze";
 import { CATEGORIE } from "./qualita";
 import { regolaStagione } from "./stagione";
 import { regolaArchivio } from "./alimenti";
+import { regolaPianiEsempio } from "./piani-esempio";
 export { giorniAttesi };
 import { GIORNI_SETTIMANA, pastoSchema, pianoSchema, type Piano, type Richiesta } from "./schema";
 import { MAX_TOKEN, maxTokenPiano, modello, type Compito, type Consumo, type Scelte } from "./modelli";
@@ -38,6 +39,7 @@ const REGOLE_QUALITA = `Regole di qualità, da rispettare sempre:
 - Porzioni realistiche in grammi (per esempio 150 g di pesce o carne, 70-90 g di pasta o riso a crudo, 200 g di verdure). Da 3 a 7 ingredienti per piatto, condimenti compresi.
 - Varietà: MAI lo stesso pasto due volte nella settimana. Ogni piatto è diverso da tutti gli altri del piano, anche a colazione, spuntino e merenda: non basta cambiare il nome, cambia ingredienti principali e abbinamenti (per esempio non «Riso con lenticchie e verdure» in due pasti). Alterna le fonti proteiche.
 - MAI nello stesso giorno, in pasti diversi, due volte lo stesso gruppo tra questi: carne, pesce, riso, pasta, formaggio, legumi, tonno o altro pesce in scatola (per esempio niente carne a pranzo e a cena, anche se diversa come pollo e manzo; niente pasta o riso a pranzo e a cena; niente formaggio in due pasti). Pranzo e cena hanno quindi gruppi diversi: per esempio carne a pranzo e pesce o legumi a cena, riso a pranzo e patate o pasta a cena. Per quanto possibile non ripetere nel giorno nemmeno altri alimenti uguali. Olio, sale, spezie e limone non contano.
+- Varietà degli ingredienti: nella settimana una stessa fonte proteica (per esempio pollo, salmone, ceci) compare al massimo 2 volte, pasta e riso al massimo 3 volte, qualsiasi altro ingrediente (tranne latte, pane, yogurt e condimenti) al massimo 4 volte. Cambia anche verdure, cereali e frutta da un giorno all'altro: ogni giorno deve sembrare diverso dagli altri.
 - Rispetta alimentazione, condizioni di salute, ingredienti disponibili e frequenze indicate. Non aggiungere o togliere ingredienti a un piatto per rispettare una regola: scegli un piatto adatto.`;
 
 const FORMATO_PASTO = `{"tipo":"pranzo","nome":"Branzino al forno con patate e fagiolini","ingredienti":[{"nome":"branzino","grammi":150,"categoria":"pesce"}],"kcal":0,"proteine":0,"carboidrati":0,"grassi":0,"minuti":0,"costoEuro":0}`;
@@ -81,6 +83,9 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
     `${r.ripartoPasti ? "Calorie per pasto scelte dall'utente (rispettale, con uno scarto massimo del 10%)" : "Calorie indicative per pasto"}: ${Object.entries(kcalPerPasto(obiettivo.kcal, r.pastiPerGiorno, r.ripartoPasti)).map(([t, k]) => `${t} circa ${k} kcal`).join(", ")}. Spuntino e merenda sono piccoli: frutta, yogurt, frutta secca, pane e simili.`,
     `Tempo massimo per pasto: ${r.minutiPerPasto} minuti.`,
     r.budgetSettimanaleEuro ? `Budget settimanale: ${r.budgetSettimanaleEuro} €.` : "",
+    r.piattiRecenti.length ? `Piani precedenti di questa persona (non riproporre questi piatti né le stesse combinazioni: cambia piatti e ingredienti principali, e se ripeti qualche alimento comune usalo in abbinamenti nuovi): ${r.piattiRecenti.join("; ")}.` : "",
+    r.spunti.length ? `Per variare, ispirati in questo piano a: ${r.spunti.join("; ")}. Usa almeno alcuni di questi spunti in giorni diversi, senza tralasciare le regole di qualità.` : "",
+    r.daEvitare.length ? `NON voglio MAI mangiare: ${r.daEvitare.join(", ")}. Questi alimenti e piatti non devono comparire in nessun pasto né come ingrediente, nemmeno in piccole quantità o come condimento (condizione non negoziabile).` : "",
     r.ingredienti.length ? `Ingredienti disponibili (usali in via prioritaria, puoi aggiungerne altri): ${r.ingredienti.join(", ")}.` : "",
     ...r.frequenze.map((f) => {
       if (!r.frequenzeTassative) return `"${f.alimento}" deve comparire in ${f.volteSettimana} giorni a settimana.`;
@@ -92,6 +97,7 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
     }),
     regolaStagione(r),
     regolaArchivio(r.archivioAlimenti),
+    regolaPianiEsempio(r.pianiEsempio),
     r.frequenzeTassative ? gerarchiaObblighi(r) : "",
     r.frequenze.some((f) => /^legum[ei]$/i.test(f.alimento.trim())) ? ELENCO_LEGUMI : "",
     avvisiPrecedenti.length
@@ -111,7 +117,7 @@ type Pasto = Piano["giorni"][0]["pasti"][0];
 
 /** Una sola chiamata all'IA: sceglie il modello in base al compito e riporta i token consumati. */
 export async function chiedi(o: {
-  compito: Compito; sistema: string; utente: string; maxTokens: number; apiKey: string; scelte?: Scelte;
+  compito: Compito; sistema: string; utente: string | Anthropic.Messages.ContentBlockParam[]; maxTokens: number; apiKey: string; scelte?: Scelte;
 }): Promise<{ testo: string; uso: Consumo }> {
   const client = new Anthropic({ apiKey: o.apiKey });
   const risposta = await client.messages.create({
@@ -125,7 +131,7 @@ export async function chiedi(o: {
   return { testo: risposta.content.map((b) => (b.type === "text" ? b.text : "")).join(""), uso };
 }
 
-function estraiOggetto(testo: string): unknown {
+export function estraiOggetto(testo: string): unknown {
   const inizio = testo.indexOf("{"), fine = testo.lastIndexOf("}");
   if (inizio < 0 || fine < 0) throw new Error("Risposta dell'IA senza JSON");
   return JSON.parse(testo.slice(inizio, fine + 1));

@@ -1,0 +1,75 @@
+Mangiamo: Piano alimentare
+==========================
+Roberto, Giulia, Anna · creato il 06/12/2026
+
+Piano della famiglia
+--------------------
+Nome    | Giorno    | Pasto     | Piatto                             | Ingredienti e quantità
+--------+-----------+-----------+------------------------------------+-----------------------------------
+Roberto | Lunedì    | colazione | Pane integrale, marmellata e yogurt | pane integrale 140 g, marmellata 50 g, yogurt greco 215 g
+Roberto | Lunedì    | pranzo    | Uova con patate e fagiolini        | uova 225 g, patate 470 g, fagiolini 375 g, olio extravergine 20 g
+Roberto | Lunedì    | cena      | Uova con pasta integrale e broccoli | uova 170 g, pasta integrale 115 g, broccoli 285 g, olio extravergine 15 g
+Giulia  | Lunedì    | colazione | Pane integrale, marmellata e yogurt | pane integrale 90 g, marmellata 35 g, yogurt greco 140 g
+Giulia  | Lunedì    | pranzo    | Uova con patate e fagiolini        | uova 135 g, patate 280 g, fagiolini 225 g, olio extravergine 10 g
+Giulia  | Lunedì    | cena      | Uova con pasta integrale e broccoli | uova 105 g, pasta integrale 70 g, broccoli 175 g, olio extravergine 10 g
+Anna    | Lunedì    | colazione | Pane integrale, marmellata e yogurt | pane integrale 135 g, marmellata 50 g, yogurt greco 215 g
+Anna    | Lunedì    | pranzo    | Uova con patate e fagiolini        | uova 225 g, patate 470 g, fagiolini 375 g, olio extravergine 20 g
+Anna    | Lunedì    | cena      | Uova con pasta integrale e broccoli | uova 170 g, pasta integrale 115 g, broccoli 285 g, olio extravergine 15 g
+Roberto | Martedì   | colazione | Fette biscottate, ricotta e miele  | fette biscottate integrali 90 g, ricotta 180 g, miele 20 g
+Roberto | Martedì   | pranzo    | Uova con couscous e pomodorini     | uova 210 g, couscous 140 g, pomodorini 260 g, olio extravergine 15 g
+Roberto | Martedì   | cena      | Uova con pane integrale e insalata | uova 230 g, pane integrale 135 g, insalata 190 g, olio extravergine 20 g
+Giulia  | Martedì   | colazione | Fette biscottate, ricotta e miele  | fette biscottate integrali 55 g, ricotta 110 g, miele 10 g
+Giulia  | Martedì   | pranzo    | Uova con couscous e pomodorini     | uova 125 g, couscous 85 g, pomodorini 160 g, olio extravergine 10 g
+Giulia  | Martedì   | cena      | Uova con pane integrale e insalata | uova 155 g, pane integrale 90 g, insalata 130 g, olio extravergine 15 g
+Anna    | Martedì   | colazione | Fette biscottate, ricotta e miele  | fette biscottate integrali 90 g, ricotta 180 g, miele 20 g
+Anna    | Martedì   | pranzo    | Uova con couscous e pomodorini     | uova 210 g, couscous 140 g, pomodorini 260 g, olio extravergine 15 g
+Anna    | Martedì   | cena      | Uova con pane integrale e insalata | uova 225 g, pane integrale 135 g, insalata 190 g, olio extravergine 20 g
+Roberto | Mercoledì | colazione | Porridge di avena con banana e noci | fiocchi d'avena 85 g, latte 285 g, banana 140 g, noci 20 g
+Roberto | Mercoledì | pranzo    | Mozzarella con riso e zucchine     | mozzarella 185 g, riso 115 g, zucchine 295 g, olio extravergine 15 g
+Roberto | Mercoledì | cena      | Uova con farro e spinaci           | uova 160 g, farro 105 g, spinaci 200 g, olio extravergine 15 g
+Giulia  | Mercoledì | colazione | Porridge di avena con banana e noci | fiocchi d'avena 55 g, latte 180 g, banana 90 g, noci 15 g
+Giulia  | Mercoledì | pranzo    | Mozzarella con riso e zucchine     | mozzarella 110 g, riso 70 g, zucchine 175 g, olio extravergine 10 g
+Giulia  | Mercoledì | cena      | Uova con farro e spinaci           | uova 105 g, farro 70 g, spinaci 130 g, olio extravergine 10 g
+Anna    | Mercoledì | colazione | Porridge di avena con banana e noci | fiocchi d'avena 85 g, latte 280 g, banana 140 g, noci 20 g
+Anna    | Mercoledì | pranzo    | Mozzarella con riso e zucchine     | mozzarella 185 g, riso 115 g, zucchine 290 g, olio extravergine 15 g
+Anna    | Mercoledì | cena      | Uova con farro e spinaci           | uova 155 g, farro 105 g, spinaci 195 g, olio extravergine 15 g
+Roberto | Giovedì   | colazione | Pancake di avena e banana con mirtilli | fiocchi d'avena 100 g, banana 170 g, uova 85 g, mirtilli 85 g
+Roberto | Giovedì   | pranzo    | Feta con couscous e pomodorini     | feta 135 g, couscous 135 g, pomodorini 250 g, olio extravergine 15 g
+Roberto | Giovedì   | cena      | Merluzzo con riso e zucchine       | merluzzo 320 g, riso 130 g, zucchine 320 g, olio extravergine 15 g
+Giulia  | Giovedì   | colazione | Pancake di avena e banana con mirtilli | fiocchi d'avena 60 g, banana 105 g, uova 50 g, mirtilli 50 g
+Giulia  | Giovedì   | pranzo    | Feta con couscous e pomodorini     | feta 80 g, couscous 80 g, pomodorini 145 g, olio extravergine 10 g
+Giulia  | Giovedì   | cena      | Merluzzo con riso e zucchine       | merluzzo 210 g, riso 85 g, zucchine 210 g, olio extravergine 10 g
+Anna    | Giovedì   | colazione | Pancake di avena e banana con mirtilli | fiocchi d'avena 100 g, banana 170 g, uova 85 g, mirtilli 85 g
+Anna    | Giovedì   | pranzo    | Feta con couscous e pomodorini     | feta 130 g, couscous 130 g, pomodorini 250 g, olio extravergine 15 g
+Anna    | Giovedì   | cena      | Merluzzo con riso e zucchine       | merluzzo 320 g, riso 130 g, zucchine 320 g, olio extravergine 15 g
+Roberto | Venerdì   | colazione | Muesli con latte e mela            | muesli 90 g, latte 305 g, mela 155 g
+Roberto | Venerdì   | pranzo    | Scamorza con couscous e pomodorini | scamorza 115 g, couscous 115 g, pomodorini 220 g, olio extravergine 15 g
+Roberto | Venerdì   | cena      | Orata con patate e fagiolini       | orata 375 g, patate 465 g, fagiolini 375 g, olio extravergine 20 g
+Giulia  | Venerdì   | colazione | Muesli con latte e mela            | muesli 60 g, latte 190 g, mela 95 g
+Giulia  | Venerdì   | pranzo    | Scamorza con couscous e pomodorini | scamorza 75 g, couscous 75 g, pomodorini 140 g, olio extravergine 10 g
+Giulia  | Venerdì   | cena      | Orata con patate e fagiolini       | orata 225 g, patate 280 g, fagiolini 225 g, olio extravergine 10 g
+Anna    | Venerdì   | colazione | Muesli con latte e mela            | muesli 90 g, latte 305 g, mela 155 g
+Anna    | Venerdì   | pranzo    | Scamorza con couscous e pomodorini | scamorza 115 g, couscous 115 g, pomodorini 220 g, olio extravergine 15 g
+Anna    | Venerdì   | cena      | Orata con patate e fagiolini       | orata 375 g, patate 465 g, fagiolini 375 g, olio extravergine 20 g
+Roberto | Sabato    | colazione | Frullato di banana, fragole e avena | banana 190 g, fragole 190 g, fiocchi d'avena 75 g, semi di chia 20 g
+Roberto | Sabato    | pranzo    | Stracchino con couscous e pomodorini | stracchino 130 g, couscous 130 g, pomodorini 240 g, olio extravergine 15 g
+Roberto | Sabato    | cena      | Petto di pollo con riso e zucchine | pollo 215 g, riso 115 g, zucchine 285 g, olio extravergine 15 g
+Giulia  | Sabato    | colazione | Frullato di banana, fragole e avena | banana 115 g, fragole 115 g, fiocchi d'avena 45 g, semi di chia 10 g
+Giulia  | Sabato    | pranzo    | Stracchino con couscous e pomodorini | stracchino 80 g, couscous 80 g, pomodorini 145 g, olio extravergine 10 g
+Giulia  | Sabato    | cena      | Petto di pollo con riso e zucchine | pollo 145 g, riso 80 g, zucchine 195 g, olio extravergine 10 g
+Anna    | Sabato    | colazione | Frullato di banana, fragole e avena | banana 190 g, fragole 190 g, fiocchi d'avena 75 g, semi di chia 20 g
+Anna    | Sabato    | pranzo    | Stracchino con couscous e pomodorini | stracchino 130 g, couscous 130 g, pomodorini 240 g, olio extravergine 15 g
+Anna    | Sabato    | cena      | Petto di pollo con riso e zucchine | pollo 215 g, riso 115 g, zucchine 285 g, olio extravergine 15 g
+Roberto | Domenica  | colazione | Toast integrale con avocado e uovo | pane integrale 105 g, avocado 105 g, uova 90 g
+Roberto | Domenica  | pranzo    | Salmone al forno con patate e broccoli | salmone 255 g, patate 425 g, broccoli 340 g, olio extravergine 15 g
+Roberto | Domenica  | cena      | Ricotta con riso e zucchine        | ricotta 220 g, riso 120 g, zucchine 295 g, olio extravergine 15 g
+Giulia  | Domenica  | colazione | Toast integrale con avocado e uovo | pane integrale 65 g, avocado 65 g, uova 60 g
+Giulia  | Domenica  | pranzo    | Salmone al forno con patate e broccoli | salmone 150 g, patate 255 g, broccoli 205 g, olio extravergine 10 g
+Giulia  | Domenica  | cena      | Ricotta con riso e zucchine        | ricotta 135 g, riso 75 g, zucchine 185 g, olio extravergine 10 g
+Anna    | Domenica  | colazione | Toast integrale con avocado e uovo | pane integrale 105 g, avocado 105 g, uova 90 g
+Anna    | Domenica  | pranzo    | Salmone al forno con patate e broccoli | salmone 255 g, patate 425 g, broccoli 340 g, olio extravergine 15 g
+Anna    | Domenica  | cena      | Ricotta con riso e zucchine        | ricotta 220 g, riso 120 g, zucchine 295 g, olio extravergine 15 g
+
+Note
+--------
+Indicazioni generali, non sostituiscono il parere di medico o dietista.

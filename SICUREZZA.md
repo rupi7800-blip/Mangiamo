@@ -24,6 +24,12 @@ Cosa è protetto, dove stanno i segreti e cosa fare se qualcosa va storto.
 - Gli errori non rivelano dettagli interni e le risposte non si conservano in cache.
 - Intestazioni su ogni pagina: CSP (script, collegamenti e frame solo dove previsto), `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, HSTS, `Permissions-Policy`, `X-Content-Type-Options`.
 
+## Ricerche su siti e banche dati gratuiti (`/api/cerca`)
+- Fonti, tutte gratuite e senza chiavi: Open Food Facts (prodotti e valori nutrizionali), TheMealDB (ricette), Wikipedia in italiano (schede). Il server chiama **solo questi tre indirizzi fissi** (https, nessun reindirizzamento), con tempo massimo di 8 secondi e risposta massima di 600 KB; le risposte uguali si ricordano 10 minuti.
+- Ai siti arriva **solo la parola cercata**: nessun dato personale, nessuna chiave. Le richieste partono dal server, quindi l'indirizzo dell'utente non arriva ai siti; per lo stesso motivo l'app non carica immagini da siti esterni.
+- I dati ricevuti non si fidano: si leggono campo per campo, si tagliano a lunghezza massima e si tengono solo gli indirizzi https dei siti ammessi; nelle pagine si mostrano come testo, mai come HTML.
+- Stesse protezioni delle altre API (stessa origine, JSON, limite di richieste per indirizzo).
+
 ## Cosa resta da sapere
 - I dati personali che compongono il piano (profilo, patologie, esigenze) vanno ad Anthropic per creare i piani: è inevitabile, usano l'IA. Non sono indicazioni mediche.
 - L'anteprima su GitHub Pages / Claude salva chiave e dati cifrati nel browser; la sincronizzazione nello spazio privato dell'artefatto non è cifrata con la passphrase.
