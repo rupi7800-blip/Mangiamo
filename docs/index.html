@@ -184,16 +184,6 @@ details.scheda>summary::-webkit-details-marker{display:none}
 
   <div class="sez" data-sez="alimentazione" role="tabpanel">
     <form id="f">
-    <fieldset><legend>Alimentazione</legend>
-      <label for="ali">Tipo<select id="ali"><option>mediterranea</option><option>vegetariana</option><option>vegana</option><option>low-carb</option><option>chetogenica</option><option>sportiva</option><option>iperproteica</option></select></label>
-      <p class="mu">Condizioni di salute (facoltative)</p>
-      <div class="riga" id="pat">
-        <label class="sp"><input type="checkbox" value="diabete">diabete</label><label class="sp"><input type="checkbox" value="ipertensione">ipertensione</label>
-        <label class="sp"><input type="checkbox" value="celiachia">celiachia</label><label class="sp"><input type="checkbox" value="intolleranza-lattosio">intolleranza-lattosio</label>
-        <label class="sp"><input type="checkbox" value="colesterolo-alto">colesterolo-alto</label><label class="sp"><input type="checkbox" value="insufficienza-renale">insufficienza-renale</label>
-      </div>
-      <label for="esi">Esigenze particolari (sport, lavoro, turni…)<input id="esi" placeholder="es. allenamento funzionale la sera"></label>
-    </fieldset>
       <fieldset><legend>Carica i piani di alimentazione che già hai</legend>
         <p class="mu">Formati: Excel (.xlsx), Word (.docx), testo (.txt), PDF, JSON, Markdown (.md), immagine PNG. Nell'app l'IA legge i piani e li prende ad esempio per crearne di nuovi; qui nell'anteprima si leggono Excel, Word, testo, JSON e Markdown (PDF e immagini li legge solo l'IA dell'app).</p>
         <input type="file" id="up-piani" multiple hidden accept=".xlsx,.docx,.txt,.pdf,.json,.md,.png">
@@ -313,6 +303,16 @@ details.scheda>summary::-webkit-details-marker{display:none}
       </div>
       <label for="kcal">Calorie decise da te (vuoto = calcolo automatico)<input id="kcal" type="number" inputmode="numeric"></label>
       <div class="scheda" id="fab" aria-live="polite"></div>
+    </fieldset>
+    <fieldset><legend>Alimentazione e salute</legend>
+      <label for="ali">Tipo<select id="ali"><option>mediterranea</option><option>vegetariana</option><option>vegana</option><option>low-carb</option><option>chetogenica</option><option>sportiva</option><option>iperproteica</option></select></label>
+      <p class="mu">Condizioni di salute (facoltative)</p>
+      <div class="riga" id="pat">
+        <label class="sp"><input type="checkbox" value="diabete">diabete</label><label class="sp"><input type="checkbox" value="ipertensione">ipertensione</label>
+        <label class="sp"><input type="checkbox" value="celiachia">celiachia</label><label class="sp"><input type="checkbox" value="intolleranza-lattosio">intolleranza-lattosio</label>
+        <label class="sp"><input type="checkbox" value="colesterolo-alto">colesterolo-alto</label><label class="sp"><input type="checkbox" value="insufficienza-renale">insufficienza-renale</label>
+      </div>
+      <label for="esi">Esigenze particolari (sport, lavoro, turni…)<input id="esi" placeholder="es. allenamento funzionale la sera"></label>
     </fieldset>
   </div>
 

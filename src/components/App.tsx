@@ -435,12 +435,6 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
       {sezione === "alimentazione" && (<>
         <form onSubmit={(e) => { e.preventDefault(); crea(false); }}>
-        <fieldset><legend>Il tuo modo di mangiare</legend>
-          <label>Tipo di alimentazione <Scelta id="ali" valore={d.alimentazione} opzioni={ALIMENTAZIONI} cambia={(v) => agg("alimentazione", v)} /></label>
-          <p className="macro">Condizioni di salute (facoltative)</p>
-          <Spunte voci={PATOLOGIE} scelte={d.patologie} cambia={(v) => agg("patologie", v)} />
-          <label>Esigenze particolari (sport, lavoro, turni…) <input maxLength={300} value={d.esigenze} onChange={(e) => agg("esigenze", e.target.value)} /></label>
-        </fieldset>
           <CaricaFile tipo="piani" titolo={`Carica i piani di alimentazione che già hai (${attivo.nome})`}
             aiuto="Carica i piani alimentari che già possiedi: l'IA li legge e li prende ad esempio per creare i nuovi, senza copiarli."
             intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviPiano(attivo.id)} />
@@ -642,6 +636,12 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           ) : <p className="macro">Compila età, peso e altezza per vedere il fabbisogno.</p>}
         </fieldset>
         </div>
+        <fieldset><legend>Alimentazione e salute di {attivo.nome}</legend>
+          <label>Tipo di alimentazione <Scelta id="ali" valore={d.alimentazione} opzioni={ALIMENTAZIONI} cambia={(v) => agg("alimentazione", v)} /></label>
+          <p className="macro">Condizioni di salute (facoltative)</p>
+          <Spunte voci={PATOLOGIE} scelte={d.patologie} cambia={(v) => agg("patologie", v)} />
+          <label>Esigenze particolari (sport, lavoro, turni…) <input maxLength={300} value={d.esigenze} onChange={(e) => agg("esigenze", e.target.value)} /></label>
+        </fieldset>
         {membri.length > 1 && (
           <button type="button" className="invio sec" style={{ marginTop: 8 }} onClick={rimuovi}>
             {conferma ? `Conferma: rimuovi ${attivo.nome}` : `Rimuovi ${attivo.nome}`}
