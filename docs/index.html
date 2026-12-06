@@ -187,7 +187,6 @@ details.scheda>summary::-webkit-details-marker{display:none}
     </form>
     <div id="az-alimentazione">
       <div id="azioni">
-    <div class="nucleo" id="nucleo" hidden></div>
       <div class="nucleo pf-box" hidden></div>
       <button type="button" class="grande" id="vai">Crea il piano</button>
       <button type="button" class="grande sec" id="tutti" style="margin-top:8px">Crea i piani per tutta la famiglia</button>
@@ -245,6 +244,7 @@ details.scheda>summary::-webkit-details-marker{display:none}
   </div>
 
   <div class="sez" data-sez="archivio" role="tabpanel" hidden>
+    <div class="nucleo" id="nucleo" hidden></div>
     <fieldset><legend>Stagione e zona d'Italia</legend>
       <label class="sp" for="soloS"><input type="checkbox" id="soloS">Solo prodotti di stagione (frutta e verdura)</label>
       <div class="riga">
@@ -826,7 +826,7 @@ function htmlNucleo(id){
 function disegnaNucleo(){
   const piu=MEMBRI.length>1, famiglia=piu&&vista==="famiglia";
   $("#nucleo").hidden=!piu; $("#nucleo").innerHTML=piu?htmlNucleo("fam"):"";
-  $("#nucleo2").hidden=!famiglia; $("#nucleo2").innerHTML=famiglia?htmlNucleo("spesa"):"";
+  $("#nucleo2").hidden=true; $("#nucleo2").innerHTML="";
   const modo=MEMBRI[0].d.pf||"diversi", NM={diversi:["Pasti differenti","Ognuno ha il proprio piano, pensato sul proprio profilo."],uguali:["Pasti uguali per tutti","Stessi pasti e stesse quantità per tutta la famiglia."],quantita:["Stessi pasti, quantità diverse","Stessi pasti per tutti; le quantità cambiano in base al fabbisogno di ciascuno."]};
   document.querySelectorAll(".pf-box").forEach((b,i)=>{b.hidden=!piu; b.innerHTML=piu?"<b>Pasti della famiglia</b>"+Object.keys(NM).map(k=>`<label class="sp"><input type="radio" name="pf${i}" data-pf="${k}" ${modo===k?"checked":""}>${NM[k][0]} <span class="mu">— ${NM[k][1]}</span></label>`).join("")+(modo!=="diversi"?'<p class="mu">Il piano si crea sulla persona attiva (o sulla prima scelta) e vale per tutti: contano le sue scelte di alimentazione, esigenze e pasti.</p>':""):""});
   $("#tutti").textContent=scelti()?"Crea i piani per le persone scelte ("+nucleoM().length+")":"Crea i piani per tutta la famiglia";

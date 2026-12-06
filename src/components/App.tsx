@@ -372,7 +372,6 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   // Azioni per creare i piani: stesse in «Alimentazione» e «Pasti».
   const azioniCrea = (
     <div className="crea">
-      {membri.length > 1 && <ScegliPersone id="crea" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
       {membri.length > 1 && <ScegliPasti id="crea" modo={modoFam} cambia={scegliModo} />}
       <button className="invio" disabled={occupato || d.pasti.length === 0}>
         {lavoro === attivo.id ? "Preparo il piano…" : `Crea il piano per ${attivo.nome}`}
@@ -486,7 +485,6 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             </div>
           ))}
 
-          {vistaAttiva === "famiglia" && <ScegliPersone id="spesa" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
           {vistaAttiva === "famiglia" && conPiano.length === 0 && <p className="macro">{nucleo.length === 0 ? "Nessuna persona selezionata." : "Le persone incluse non hanno ancora un piano: la lista mostra solo i prodotti aggiunti a mano."}</p>}
           {vistaAttiva === "famiglia" && conPiano.length > 0 && (
             <div className="scheda">
@@ -568,6 +566,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       </>)}
 
       {sezione === "archivio" && (<>
+        {membri.length > 1 && <ScegliPersone id="dispensa" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
         <fieldset><legend>Stagione e zona d'Italia</legend>
           <label className="spunta"><input type="checkbox" checked={!!d.soloStagione} onChange={(e) => agg("soloStagione", e.target.checked)} />Solo prodotti di stagione (frutta e verdura)</label>
           <div className="riga">
