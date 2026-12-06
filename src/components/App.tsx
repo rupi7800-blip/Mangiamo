@@ -33,7 +33,9 @@ import { aggiungiPasto, daPasto, pastoVuoto, tipoProposto, togliPastoDelUtente, 
 import { ricalcolaEsito } from "@/lib/ricalcolo";
 import { sostituisciPastoNelPiano } from "@/lib/spesa";
 import type { ListaEsportata, PersonaEsportata } from "@/lib/esporta/index";
-import { CostoFamiglia, CostoSpesa } from "./CostoSpesa";
+import { CostoFamiglia, CostoRealeRiga, CostoSpesa } from "./CostoSpesa";
+import SpeseReali from "./SpeseReali";
+import { aggiungiPrezzi, costoReale, prezzoDaRiga, sommaCostiReali, unisciPrezzi } from "@/lib/spese-reali";
 import { descriviCosto, formattaEuro, riepilogoCosto, sommaCosti } from "@/lib/spesa";
 import { inTesto, ripartoPredefinito } from "@/lib/riparto";
 import { descriviProdotto, type ProdottoSpesa } from "@/lib/prodotti";
@@ -312,6 +314,10 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     modifica(id, (m) => ({ ...m, dati: { ...m.dati, prodotti } }));
   // Costo stimato della spesa: del piano di ciascuno e della famiglia.
   const costoAttivo = esito ? riepilogoCosto(esito.piano, budgetDi(d)) : null;
+  // I prezzi veri sono fatti di mercato: valgono per tutta la famiglia, qualunque profilo li abbia caricati.
+  const prezziTutti = unisciPrezzi(membri.map((m) => m.dati.spese ?? []));
+  const realeAttivo = esito ? costoReale(esito.piano, prezziTutti) : null;
+  const realeFamiglia = sommaCostiReali(conPiano.map((m) => costoReale((m.esito as Esito).piano, prezziTutti)).filter((x): x is NonNullable<typeof x> => x !== null));
   const costiPersone = conPiano.map((m) => ({ nome: m.nome, r: riepilogoCosto((m.esito as Esito).piano, budgetDi(m.dati)) }));
   const costoFamiglia = sommaCosti(costiPersone.map((c) => c.r));
   // Senza piano la lista funziona lo stesso, con i soli prodotti aggiunti a mano.
@@ -350,6 +356,16 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     applica(id, (m) => ({ ...m, dati: { ...m.dati, pianiEsempio: nuova } }));
     const n = r.piatti?.length ?? 0;
     return n ? `letto: ho riconosciuto ${n} piatti. I prossimi piani li riprenderanno.` : "letto, lo userò come esempio per i prossimi piani (non ho riconosciuto piatti singoli).";
+  };
+  const riceviSpese = (id: string) => (_nome: string, r: RisultatoImportazione): string => {
+    if (r.tipo !== "spese") return "contenuto non previsto.";
+    const prezzi = r.spese.map(prezzoDaRiga).filter((x): x is NonNullable<typeof x> => x !== null);
+    const scartate = r.spese.length - prezzi.length;
+    if (!prezzi.length) return `nessun prezzo utilizzabile${r.spese.length ? ` (${r.spese.length} righe senza peso o importo chiaro, o vendute a pezzi)` : ""}.`;
+    const nuova = aggiungiPrezzi(datiDi(id).spese ?? [], prezzi);
+    if (!nuova) return "ho troppi prezzi salvati: toglierne qualcuno e riprova.";
+    applica(id, (m) => ({ ...m, dati: { ...m.dati, spese: nuova } }));
+    return `salvati ${prezzi.length} prezzi${scartate ? ` (${scartate} righe saltate: mancano peso o importo, o sono vendute a pezzi)` : ""}.`;
   };
   /** File di cui non si sa in anticipo il contenuto: l'IA separa piano, prodotti, alimenti e cose da evitare e l'app mette ognuno al suo posto. */
   const riceviAuto = (id: string) => (nome: string, r: RisultatoImportazione): string => {
@@ -418,8 +434,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         voci={vistaSpesa === "famiglia" ? spesaFamiglia : esito?.spesa ?? []}
         titoloVoci={vistaSpesa === "famiglia" ? `Dai piani di ${conPiano.map((m) => m.nome).join(", ")}` : `Dal piano di ${attivo.nome}`}
         costo={vistaSpesa === "famiglia"
-          ? (conPiano.length > 0 && <CostoFamiglia righe={costiPersone.map((c) => ({ nome: c.nome, settimanale: c.r.settimanale }))} totale={costoFamiglia} />)
-          : (costoAttivo && <CostoSpesa r={costoAttivo} />)}
+          ? (conPiano.length > 0 && <><CostoFamiglia righe={costiPersone.map((c) => ({ nome: c.nome, settimanale: c.r.settimanale }))} totale={costoFamiglia} />{realeFamiglia && <CostoRealeRiga c={realeFamiglia} stima={costoFamiglia.settimanale} />}</>)
+          : (costoAttivo && <><CostoSpesa r={costoAttivo} />{realeAttivo && <CostoRealeRiga c={realeAttivo} stima={costoAttivo.settimanale} />}</>)}
         totaleTesto={vistaSpesa === "famiglia" ? (conPiano.length > 0 ? formattaEuro(costoFamiglia.settimanale) : undefined) : (costoAttivo ? formattaEuro(costoAttivo.totale) : undefined)}
         persone={(vistaSpesa === "famiglia" ? nucleo : membri).map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
         attivoId={vistaSpesa === "famiglia" && !nucleo.some((m) => m.id === attivo.id) ? nucleo[0]?.id ?? attivo.id : attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi} senzaProdotti
@@ -633,6 +649,12 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviProdotti(attivo.id)} />
           <ListaSpesa famiglia={false} voci={[]} titoloVoci="" persone={membri.map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
             attivoId={attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi} />
+        </fieldset>
+        <fieldset><legend>Le tue spese reali ({attivo.nome})</legend>
+          <CaricaFile tipo="spese" titolo="Carica scontrini o liste delle spese"
+            aiuto="Carica uno scontrino (foto PNG o PDF), un estratto del supermercato o un foglio con le tue spese: l'IA legge prodotto, quantità e importo, e l'app calcola il costo reale dei piani con i tuoi prezzi."
+            intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviSpese(attivo.id)} />
+          <SpeseReali prezzi={d.spese ?? []} cambia={(v) => agg("spese", v)} nome={attivo.nome} />
         </fieldset>
         <fieldset><legend>Cosa hai in casa</legend>
           <label>Ingredienti disponibili (anche in frase, es. «due uova e 150 g di yogurt greco») <input value={d.ingredienti} onChange={(e) => agg("ingredienti", e.target.value)} /></label>

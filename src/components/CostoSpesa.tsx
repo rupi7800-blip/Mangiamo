@@ -1,4 +1,18 @@
 import { formattaEuro, type RiepilogoCosto } from "@/lib/spesa";
+import type { CostoReale } from "@/lib/spese-reali";
+
+/** Costo calcolato con i prezzi veri degli scontrini, accanto alla stima dell'IA. */
+export function CostoRealeRiga({ c, stima }: { c: CostoReale; stima: number }) {
+  const parziale = c.giorni !== 7;
+  const diff = c.settimanale - stima;
+  return (
+    <div className="costo" aria-live="polite">
+      <div>Costo reale con i tuoi prezzi: <b>{formattaEuro(c.totale)}</b>{parziale ? ` per ${c.giorni} ${c.giorni === 1 ? "giorno" : "giorni"}, circa ${formattaEuro(c.settimanale)} a settimana` : " a settimana"}</div>
+      <div className="macro">Rispetto alla stima ({formattaEuro(stima)} a settimana): {Math.abs(diff) < 0.005 ? "uguale" : diff > 0 ? `${formattaEuro(diff)} in più` : `${formattaEuro(-diff)} in meno`}. I prezzi veri coprono il {Math.round(c.copertura * 100)}% del peso degli ingredienti{c.copertura < 1 ? "; per il resto uso la stima" : ""}.</div>
+      {c.senzaPrezzo.length > 0 && <div className="macro">Senza prezzo vero (carica uno scontrino): {c.senzaPrezzo.join(", ")}.</div>}
+    </div>
+  );
+}
 
 /** Totale stimato della spesa di un piano, con il confronto con il budget settimanale. */
 export function CostoSpesa({ r }: { r: RiepilogoCosto }) {

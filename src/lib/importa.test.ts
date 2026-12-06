@@ -30,6 +30,14 @@ describe("API importa", () => {
     expect(JSON.stringify(chiamata.messages)).toContain("Lunedì: pasta");
   });
 
+  it("spese: restituisce righe con quantità e importo", async () => {
+    crea.mockResolvedValueOnce(ok('{"spese":[{"nome":"pasta","quantita":500,"unita":"g","importo":0.9},{"nome":"uova","quantita":6,"unita":"pz","importo":2}]}'));
+    const r = (await (await chiama({ tipo: "spese", nome: "scontrino.png", testo: "PASTA 500G 0,90" })).json()).risultato;
+    expect(r.tipo).toBe("spese");
+    expect(r.spese).toHaveLength(2);
+    expect(crea.mock.calls[0][0].system).toContain("PAGATO");
+  });
+
   it("prodotti e alimenti: restituiscono elenchi", async () => {
     crea.mockResolvedValueOnce(ok('{"prodotti":[{"nome":"latte","quantita":1.5,"unita":"l"},{"nome":"caffè"}]}'));
     expect((await (await chiama({ tipo: "prodotti", nome: "spesa.xlsx", testo: "latte 1,5 l\ncaffè" })).json()).risultato.prodotti).toHaveLength(2);
