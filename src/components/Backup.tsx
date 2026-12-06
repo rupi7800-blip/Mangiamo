@@ -182,6 +182,16 @@ export default function PannelloBackup({ b }: { b: ReturnType<typeof useBackup> 
     <fieldset id="backup"><legend>Backup dei dati</legend>
       <p className="macro">Copia di sicurezza di tutte le persone, i piani, i profili, i prodotti e le scelte, nello stesso formato con cui l&apos;app li conserva: se l&apos;app si rovina o viene cancellata, li ricarichi da qui. Il file è <b>cifrato</b> con una tua frase (contiene dati di salute) e <b>non contiene la chiave IA</b>.</p>
 
+      <h4 style={{ margin: "12px 0 4px" }}>Cartella di destinazione</h4>
+      {!b.supporto ? (
+        <p className="avviso info">Questo browser non può scrivere in una cartella scelta da te: il backup si scarica come file nei Download. Per la cartella e il backup automatico usa Chrome o Edge (computer e Android).</p>
+      ) : b.destinazione ? (
+        <p className="macro">Cartella: <b>Mangiamo-backup</b>, dentro «{b.destinazione.scelta}». <button type="button" className="sec pic" onClick={() => void b.scegli()}>Scegli un&apos;altra cartella</button></p>
+      ) : (
+        <div><p className="macro">Non hai ancora scelto dove salvare. L&apos;app creerà la cartella «Mangiamo-backup» dentro quella che indichi.</p>
+          <button type="button" className="sec" onClick={() => void b.scegli()}>Scegli la cartella</button></div>
+      )}
+
       {(!b.haFrase || cambia) ? (
         <form onSubmit={(e) => { e.preventDefault(); void b.impostaFrase(frase, ripeti).then(() => { setFrase(""); setRipeti(""); setCambia(false); }); }}>
           <label>Frase del backup (almeno {MIN_PASSPHRASE} caratteri)
@@ -194,16 +204,6 @@ export default function PannelloBackup({ b }: { b: ReturnType<typeof useBackup> 
       ) : (
         <>
           <p className="macro" role="status">Frase del backup impostata. <button type="button" className="sec pic" onClick={() => setCambia(true)}>Cambia frase</button></p>
-
-          <h4 style={{ margin: "12px 0 4px" }}>Cartella di destinazione</h4>
-          {!b.supporto ? (
-            <p className="avviso info">Questo browser non può scrivere in una cartella scelta da te: il backup si scarica come file nei Download. Per la cartella e il backup automatico usa Chrome o Edge (computer e Android).</p>
-          ) : b.destinazione ? (
-            <p className="macro">Cartella: <b>Mangiamo-backup</b>, dentro «{b.destinazione.scelta}». <button type="button" className="sec pic" onClick={() => void b.scegli()}>Scegli un&apos;altra cartella</button></p>
-          ) : (
-            <div><p className="macro">Non hai ancora scelto dove salvare. L&apos;app creerà la cartella «Mangiamo-backup» dentro quella che indichi.</p>
-              <button type="button" className="sec" onClick={() => void b.scegli()}>Scegli la cartella</button></div>
-          )}
 
           <div className="riga" style={{ marginTop: 8 }}>
             <button type="button" className="sec" disabled={b.lavoro} onClick={() => void b.manuale()}>Fai il backup adesso</button>
