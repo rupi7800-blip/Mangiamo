@@ -14,6 +14,7 @@ import * as alimenti from "./alimenti";
 import * as pianiEsempio from "./piani-esempio";
 import * as prodotti from "./prodotti";
 import * as speseReali from "./spese-reali";
+import * as priorita from "./priorita";
 import * as backup from "./backup-cifrato";
 import * as cartellaBackup from "./cartella-backup";
 import { MIN_PASSPHRASE } from "./cifratura";
@@ -33,6 +34,6 @@ import { evitaPiattiRipetuti, separaRipetizioni } from "./ripetizioni";
   spesa: { descriviCosto, formattaEuro },
   frequenze: { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi },
   memoria: { leggiProtetto, scriviProtetto },
-  stagione, alimenti, pianiEsempio, prodotti, speseReali, backup, cartellaBackup, MIN_PASSPHRASE, lettura: { leggiFile, ErroreFile },
+  stagione, alimenti, pianiEsempio, prodotti, speseReali, priorita, backup, cartellaBackup, MIN_PASSPHRASE, lettura: { leggiFile, ErroreFile },
   ripetizioni: { alimentiRipetuti, pastiRipetuti, separaRipetizioni, evitaPiattiRipetuti },
 };

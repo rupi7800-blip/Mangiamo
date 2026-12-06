@@ -26,6 +26,7 @@ import { aggiungiDaEvitare } from "@/lib/da-evitare";
 import DaEvitare from "./DaEvitare";
 import RicercaWeb from "./RicercaWeb";
 import PastiFissi from "./PastiFissi";
+import PrioritaFonti from "./PrioritaFonti";
 import PannelloBackup, { useBackup } from "./Backup";
 import { ricordaPiano } from "@/lib/varieta";
 import { applicaPastiFissi } from "@/lib/pasti-fissi";
@@ -42,7 +43,7 @@ import { inTesto, ripartoPredefinito } from "@/lib/riparto";
 import { descriviProdotto, type ProdottoSpesa } from "@/lib/prodotti";
 import { NOME_ZONA, STAGIONI, ZONE, prodottiDiStagione, stagioneCorrente, type Stagione, type Zona } from "@/lib/stagione";
 import {
-  budgetDi, costruisciCorpo, giorniValidi, membriDelNucleo, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
+  DATI_INIZIALI, budgetDi, costruisciCorpo, giorniValidi, membriDelNucleo, nuovoMembro, unisciSpesa, type Dati, type Esito, type Membro,
 } from "@/lib/famiglia";
 
 const CHIAVE = CHIAVE_IA;
@@ -246,7 +247,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
   function aggiungi(e: React.FormEvent) {
     e.preventDefault();
-    const m = nuovoMembro(nuovoNome || `Persona ${membri.length + 1}`);
+    const m = nuovoMembro(nuovoNome || `Persona ${membri.length + 1}`, { ...DATI_INIZIALI, priorita: membri[0]?.dati.priorita ?? "ia", pastiFamiglia: membri[0]?.dati.pastiFamiglia ?? "diversi" });
     setMembri((p) => [...p, m]); setAttivoId(m.id); setNuovoNome(""); setVista("piano"); setConferma(false);
   }
   function rimuovi() {
@@ -600,6 +601,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       </>)}
 
       {sezione === "pasti" && (<>
+      <PrioritaFonti valore={membri[0]?.dati.priorita ?? "ia"}
+        cambia={(p) => setMembri((prec) => prec.map((x) => ({ ...x, dati: { ...x.dati, priorita: p } })))} />
         <form onSubmit={(e) => { e.preventDefault(); crea(false); }}>
         <fieldset><legend>Quali pasti</legend>
           <p className="macro">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
@@ -774,7 +777,6 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       </>)}
 
       {sezione === "modelli" && (<>
-      <PannelloBackup b={backup} />
       <fieldset><legend>Chiave IA</legend>
         <label>La tua chiave API Anthropic
           <input type="password" autoComplete="off" value={chiave} onChange={(e) => { setChiave(e.target.value); setEsitoChiave(""); }} placeholder="sk-ant-…" />
@@ -790,6 +792,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         <p className="macro">La chiave resta nel tuo browser, cifrata, e viene inviata solo per creare il piano. Non viene salvata sul server.
           Puoi crearla su console.anthropic.com.</p>
       </fieldset>
+      <PannelloBackup b={backup} />
 
       <PannelloIA scelte={scelte} cambia={cambiaScelte} registro={registro} azzera={azzeraConsumi} />
       <details className="scheda info-dati">

@@ -11,6 +11,9 @@ import { verificaGiorno } from "@/lib/giorno";
 import { alimentiRipetuti, pastiUguali } from "@/lib/qualita";
 import { evitaPiattiRipetuti, separaRipetizioni } from "@/lib/ripetizioni";
 import { leggiRichiesta } from "@/lib/protezione";
+import { prendi } from "@/lib/prendi-web";
+import { ideeDalWeb } from "@/lib/idee-web";
+import { servonoSpuntiWeb } from "@/lib/priorita";
 
 const MAX_TENTATIVI = 3;
 export const NOTA = "Indicazioni generali, non sostituiscono il parere di medico o dietista.";
@@ -20,7 +23,15 @@ export async function POST(req: Request) {
   if ("risposta" in letta) return letta.risposta;
   const parsed = richiestaSchema.safeParse(letta.corpo);
   if (!parsed.success) return NextResponse.json({ errore: "Dati non validi" }, { status: 400 });
-  const r = parsed.data;
+  // Le ricette del web le sceglie il server (il browser non può mandarne): servono se la priorità lo chiede o se i dati dell'utente non bastano.
+  let r = { ...parsed.data, ideeWeb: [] as string[] };
+  let notaWeb = "";
+  const piattiFile = new Set((r.pianiEsempio ?? []).flatMap((p) => (p.piatti ?? []).map((x) => x.nome.toLowerCase()))).size;
+  if (servonoSpuntiWeb(r.priorita, r.giorni * r.pastiPerGiorno.length, piattiFile, r.archivioAlimenti?.length ?? 0)) {
+    const idee = await ideeDalWeb([...(r.archivioAlimenti ?? []).map((a) => a.nome), ...r.ingredienti], prendi);
+    r = { ...r, ideeWeb: idee };
+    if (!idee.length) notaWeb = "Il web non ha risposto: i pasti mancanti li ha completati l'IA.";
+  }
   const { obiettivo, limite } = obiettivoDa(r);
   const chiave = req.headers.get("x-chiave-ia") ?? "";
   // Con la chiave del server i modelli non si scelgono (non si possono scegliere i più costosi a spese del gestore).
@@ -137,7 +148,7 @@ export async function POST(req: Request) {
       ...(consumoRevisione ? { revisione: { ...consumoRevisione, modello: modello("revisione", process.env, scelte) } } : {}),
     };
     return NextResponse.json({
-      obiettivo, calorieAutomatiche: r.kcalManuali === undefined, piano, avvisi,
+      obiettivo, calorieAutomatiche: r.kcalManuali === undefined, piano, avvisi: notaWeb ? [...avvisi, { gravita: "info", testo: notaWeb } as Avviso] : avvisi,
       spesa: listaSpesa(piano, r.ingredienti), nota: NOTA,
       consumo, consumi,
       modelli: { piano: modello("piano", process.env, scelte), ...(revisione ? { revisione: modello("revisione", process.env, scelte) } : {}) },

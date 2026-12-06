@@ -7,6 +7,7 @@ import { fuoriStagione, NOME_ZONA } from "./stagione";
 import { trovaDaEvitare } from "./da-evitare";
 import { giaProposti, ingredientiTroppoRipetuti } from "./varieta";
 import { pastiDaFile } from "./piani-esempio";
+import { fontiPasti, minimoDaFile, NOMI_PRIORITA } from "./priorita";
 
 export type Avviso = { gravita: "info" | "attenzione" | "grave"; testo: string };
 
@@ -38,10 +39,17 @@ export function analizzaPiano(
   // File dell'utente: i suoi piatti devono ritrovarsi nel piano (e non contano come «già proposti»).
   const daFile = pastiDaFile(piano, r.pianiEsempio);
   if (daFile.totale > 0) {
-    const minimo = Math.ceil(daFile.totale / 3);
+    // Il minimo dipende dalla priorità scelta, ma non supera i piatti diversi che l'utente ha (un piatto non si ripete).
+    const minimo = minimoDaFile(daFile.totale, daFile.piattiDiversi, r.priorita);
     avvisi.push(daFile.usati >= minimo
       ? { gravita: "info", testo: `Dai tuoi file: ${daFile.usati} pasti su ${daFile.totale} riprendono i piatti che hai caricato.` }
       : { gravita: "attenzione", testo: `Dai tuoi file: solo ${daFile.usati} pasti su ${daFile.totale} riprendono i piatti che hai caricato (almeno ${minimo}): usa di più i suoi piatti, con gli stessi ingredienti principali.` });
+  }
+  // Da dove vengono i pasti: informazione (non fa rifare il piano).
+  if (r.priorita !== "ia" || daFile.totale > 0) {
+    const f = fontiPasti(piano, daFile.dove, [...(r.archivioAlimenti ?? []).map((a) => a.nome), ...r.ingredienti]);
+    if (f.totale > 0)
+      avvisi.push({ gravita: "info", testo: `Fonti dei pasti (${NOMI_PRIORITA[r.priorita].ordine}): ${f.file} dai tuoi file, ${f.archivio} dagli alimenti del tuo archivio, ${f.altro} completati con web o IA.` });
   }
   for (const x of giaProposti(piano, r.piattiRecenti ?? []).filter((x) => !daFile.dove.includes(x.dove)).slice(0, 6))
     avvisi.push({ gravita: "attenzione", testo: `${x.dove}: «${x.nome}» c'era già nei piani precedenti: proponi un piatto nuovo.` });

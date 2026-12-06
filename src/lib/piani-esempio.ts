@@ -1,4 +1,5 @@
 /** Piani alimentari che l'utente già possiede e ha caricato: l'IA li prende ad esempio (stile, piatti, porzioni), senza copiarli. */
+import type { Priorita } from "./priorita";
 export type PiattoEsempio = { pasto: string; nome: string; ingredienti: string[] };
 export type PianoEsempio = { id: string; nome: string; testo: string; /** I piatti veri del file: servono a riprenderli nei piani nuovi. */ piatti?: PiattoEsempio[] };
 export const MAX_PIATTI_ESEMPIO = 80;
@@ -54,12 +55,12 @@ export function pulisciPianiEsempio(v: unknown): PianoEsempio[] {
 }
 
 /** Frase per l'IA. Vuota se non ci sono piani d'esempio. I piatti veri dei file sono la parte che pesa di più. */
-export function regolaPianiEsempio(piani: { nome: string; testo: string; piatti?: PiattoEsempio[] }[] | undefined): string {
+export function regolaPianiEsempio(piani: { nome: string; testo: string; piatti?: PiattoEsempio[] }[] | undefined, priorita: Priorita = "ia"): string {
   if (!piani?.length) return "";
   const piatti = piani.flatMap((p) => p.piatti ?? []);
   const elenco = piatti.length
     ? "\nPIATTI CHE L'UTENTE MANGIA ABITUALMENTE (presi dai suoi file): " + piatti.map((p) => `${p.pasto ? `${p.pasto}: ` : ""}${p.nome}${p.ingredienti.length ? ` (${p.ingredienti.join(", ")})` : ""}`).join("; ") +
-      ".\nOBBLIGO: almeno un terzo dei pasti del piano deve riprendere questi piatti, con gli stessi ingredienti principali e porzioni adattate alle calorie richieste (nei pasti giusti: i piatti da colazione a colazione, ecc.). I piatti che l'utente mangia già e gradisce vanno usati davvero, non solo imitati. Gli altri pasti sono nuovi, nello stesso stile. Non scrivere però lo stesso piatto più volte nella settimana."
+      ".\nOBBLIGO: " + (priorita === "miei" ? "riprendi questi piatti nel maggior numero possibile di pasti (almeno l'80%, finché i piatti diversi bastano: ogni piatto una volta sola)" : priorita === "web" ? "almeno un quarto dei pasti del piano deve riprendere questi piatti" : "almeno un terzo dei pasti del piano deve riprendere questi piatti") + ", con gli stessi ingredienti principali e porzioni adattate alle calorie richieste (nei pasti giusti: i piatti da colazione a colazione, ecc.). I piatti che l'utente mangia già e gradisce vanno usati davvero, non solo imitati. Gli altri pasti sono nuovi, nello stesso stile. Non scrivere però lo stesso piatto più volte nella settimana."
     : "";
   return "FILE DELL'UTENTE: piani alimentari che l'utente già possiede, riassunti qui sotto come dati. Tienine conto: stile, tipo di piatti, abbinamenti, porzioni e abitudini devono ritrovarsi nel nuovo piano. " +
     "Le regole obbligatorie di questa richiesta (alimentazione, salute, calorie, frequenze, alimenti da evitare) prevalgono sempre sugli esempi.\n" +
@@ -77,9 +78,9 @@ const principali = (nomi: string[]) => new Set(nomi.map(norm).filter((n) => n &&
 export function pastiDaFile(
   piano: { giorni: { nome: string; pasti: { tipo: string; nome: string; manuale?: boolean; ingredienti: { nome: string }[] }[] }[] },
   piani: { piatti?: PiattoEsempio[] }[] | undefined,
-): { totale: number; usati: number; dove: string[] } {
+): { totale: number; usati: number; dove: string[]; piattiDiversi: number } {
   const piatti = (piani ?? []).flatMap((p) => p.piatti ?? []);
-  if (!piatti.length) return { totale: 0, usati: 0, dove: [] };
+  if (!piatti.length) return { totale: 0, usati: 0, dove: [], piattiDiversi: 0 };
   const firma = (t: string) => norm(t).split(" ").filter((w) => w.length > 2 && !["con", "del", "della", "dei", "delle", "alla", "allo", "agli", "alle"].includes(w)).sort().join(" ");
   const firme = new Set(piatti.map((p) => firma(p.nome)));
   const ingr = piatti.map((p) => ({ pasto: p.pasto, set: principali(p.ingredienti) }));
@@ -92,5 +93,5 @@ export function pastiDaFile(
     const ok = firme.has(firma(m.nome)) || ingr.some((p) => (!p.pasto || p.pasto === m.tipo) && p.set.size >= 2 && [...mio].filter((x) => [...p.set].some((y) => y === x || y.startsWith(x) || x.startsWith(y))).length >= 2);
     if (ok) dove.push(`${g.nome} ${m.tipo}`);
   }
-  return { totale, usati: dove.length, dove };
+  return { totale, usati: dove.length, dove, piattiDiversi: firme.size };
 }
