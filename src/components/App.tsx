@@ -26,6 +26,7 @@ import { aggiungiDaEvitare } from "@/lib/da-evitare";
 import DaEvitare from "./DaEvitare";
 import RicercaWeb from "./RicercaWeb";
 import PastiFissi from "./PastiFissi";
+import PannelloBackup, { useBackup } from "./Backup";
 import { ricordaPiano } from "@/lib/varieta";
 import { applicaPastiFissi } from "@/lib/pasti-fissi";
 import EditorPasto from "./EditorPasto";
@@ -212,6 +213,21 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     });
   };
   const azzeraConsumi = () => { setRegistro({}); scrivi(CONSUMI, null); };
+
+  // Backup: i dati di adesso (stesso formato di quelli salvati sul dispositivo) e il ripristino da un backup.
+  const attivoRef = useRef(attivoId); attivoRef.current = attivoId;
+  const scelteRef = useRef(scelte); scelteRef.current = scelte;
+  const registroRef = useRef(registro); registroRef.current = registro;
+  const backup = useBackup({
+    condiviso: !!archivio.condiviso,
+    leggi: () => ({ famiglia: { membri: membriRef.current, attivo: attivoRef.current }, modelli: scelteRef.current as Record<string, unknown>, consumi: registroRef.current as Record<string, unknown> }),
+    ripristina: async (c) => {
+      await archivio.salva(c.famiglia.membri); // se non riesce, i dati attuali restano intatti
+      ultimoSalvato.current = JSON.stringify(c.famiglia.membri);
+      setMembri(c.famiglia.membri); setAttivoId(c.famiglia.attivo); setPrimoAvvio(false);
+      cambiaScelte(c.modelli as Scelte); setRegistro(c.consumi as Registro); scrivi(CONSUMI, JSON.stringify(c.consumi));
+    },
+  });
   const intestazioni = (): Record<string, string> => ({
     "content-type": "application/json",
     ...(chiave.trim() ? { "x-chiave-ia": chiave.trim() } : {}),
@@ -758,6 +774,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       </>)}
 
       {sezione === "modelli" && (<>
+      <PannelloBackup b={backup} />
       <fieldset><legend>Chiave IA</legend>
         <label>La tua chiave API Anthropic
           <input type="password" autoComplete="off" value={chiave} onChange={(e) => { setChiave(e.target.value); setEsitoChiave(""); }} placeholder="sk-ant-…" />
