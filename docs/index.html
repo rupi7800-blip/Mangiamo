@@ -358,6 +358,9 @@ details.scheda>summary::-webkit-details-marker{display:none}
   <div class="sez" data-sez="modelli" role="tabpanel" hidden>
   <fieldset id="backup"><legend>Backup dei dati</legend>
     <p class="mu">Copia di sicurezza di tutte le persone e dei piani, cifrata con una tua frase (contiene dati di salute) e senza la chiave IA. Nell'app vera ha lo stesso formato dei dati dell'app e si ricarica da qui.</p>
+      <h4 style="margin:12px 0 4px">Cartella di destinazione</h4>
+      <p class="mu" id="bk-cartella"></p>
+      <div class="riga"><button type="button" class="sec" id="bk-scegli">Scegli la cartella</button></div>
     <div id="bk-frase">
       <label for="bk-f1">Frase del backup (almeno 12 caratteri)<input id="bk-f1" type="password" autocomplete="new-password"></label>
       <label for="bk-f2">Ripeti la frase<input id="bk-f2" type="password" autocomplete="new-password"></label>
@@ -366,9 +369,7 @@ details.scheda>summary::-webkit-details-marker{display:none}
     </div>
     <div id="bk-pronto" hidden>
       <p class="mu" role="status">Frase del backup impostata.</p>
-      <h4 style="margin:12px 0 4px">Cartella di destinazione</h4>
-      <p class="mu" id="bk-cartella"></p>
-      <div class="riga"><button type="button" class="sec" id="bk-scegli">Scegli la cartella</button><button type="button" class="sec" id="bk-ora">Fai il backup adesso</button></div>
+      <div class="riga"><button type="button" class="sec" id="bk-ora">Fai il backup adesso</button></div>
       <label class="sp" id="bk-auto-l" hidden><input type="checkbox" id="bk-auto" checked>Backup automatico alla fine di ogni sessione (quando chiudi l'app o la lasci in secondo piano)</label>
       <p class="mu" id="bk-ultimo"></p>
     </div>
