@@ -184,13 +184,6 @@ details.scheda>summary::-webkit-details-marker{display:none}
 
   <div class="sez" data-sez="alimentazione" role="tabpanel">
     <form id="f">
-      <fieldset><legend>Carica i piani di alimentazione che già hai</legend>
-        <p class="mu">Formati: Excel (.xlsx), Word (.docx), testo (.txt), PDF, JSON, Markdown (.md), immagine PNG. Nell'app l'IA legge i piani e li prende ad esempio per crearne di nuovi; qui nell'anteprima si leggono Excel, Word, testo, JSON e Markdown (PDF e immagini li legge solo l'IA dell'app).</p>
-        <input type="file" id="up-piani" multiple hidden accept=".xlsx,.docx,.txt,.pdf,.json,.md,.png">
-        <div><button type="button" class="sec" data-su="up-piani">Scegli uno o più file</button></div>
-        <div id="msg-piani"></div>
-        <ul id="lista-piani" class="elenco-sez"></ul>
-      </fieldset>
     </form>
     <div id="az-alimentazione">
       <div id="azioni">
@@ -314,6 +307,13 @@ details.scheda>summary::-webkit-details-marker{display:none}
       </div>
       <label for="esi">Esigenze particolari (sport, lavoro, turni…)<input id="esi" placeholder="es. allenamento funzionale la sera"></label>
     </fieldset>
+      <fieldset><legend>Carica i piani di alimentazione che già hai</legend>
+        <p class="mu">Formati: Excel (.xlsx), Word (.docx), testo (.txt), PDF, JSON, Markdown (.md), immagine PNG. Nell'app l'IA legge i piani e li prende ad esempio per crearne di nuovi; qui nell'anteprima si leggono Excel, Word, testo, JSON e Markdown (PDF e immagini li legge solo l'IA dell'app).</p>
+        <input type="file" id="up-piani" multiple hidden accept=".xlsx,.docx,.txt,.pdf,.json,.md,.png">
+        <div><button type="button" class="sec" data-su="up-piani">Scegli uno o più file</button></div>
+        <div id="msg-piani"></div>
+        <ul id="lista-piani" class="elenco-sez"></ul>
+      </fieldset>
   </div>
 
   <div class="sez" data-sez="modelli" role="tabpanel" hidden>
