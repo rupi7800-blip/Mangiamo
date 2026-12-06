@@ -96,8 +96,17 @@ export function useBackup({ leggi, ripristina, condiviso }: { leggi: () => Conte
   }
 
   async function scegli() {
-    const d = await scegliCartella();
-    if (!d) return setEsito({ tipo: "info", testo: "Nessuna cartella scelta." });
+    const r = await scegliCartella();
+    if (!r.ok) {
+      const testi = {
+        annullato: "Nessuna cartella scelta.",
+        protetta: "Il browser non permette quella cartella: Documenti, Desktop e Download (e le cartelle di sistema) sono protette. Crea una cartella nuova, per esempio «Miei backup», dentro Documenti e sceglila.",
+        bloccato: "Qui il browser non lascia scegliere una cartella (la pagina è dentro un riquadro). Apri l'app direttamente nella sua scheda, oppure usa il backup come file scaricato.",
+        errore: "Non sono riuscito a usare quella cartella. Prova con una cartella nuova che hai creato tu, o usa il backup come file scaricato.",
+      } as const;
+      return setEsito({ tipo: r.motivo === "annullato" ? "info" : "errore", testo: testi[r.motivo] });
+    }
+    const d = r.destinazione;
     setDestinazione(d); setAccesso("granted");
     setEsito({ tipo: "ok", testo: `Cartella pronta: «Mangiamo-backup» dentro «${d.scelta}».` });
   }

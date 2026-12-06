@@ -35,15 +35,26 @@ async function op<T>(modo: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequ
 export const leggiImpostazione = async <T,>(nome: string): Promise<T | null> => { try { return ((await op("readonly", (s) => s.get(nome))) as T | undefined) ?? null; } catch { return null; } };
 export const scriviImpostazione = async (nome: string, v: unknown): Promise<boolean> => { try { await op<unknown>("readwrite", (s) => (v === null ? s.delete(nome) : s.put(v, nome)) as IDBRequest<unknown>); return true; } catch { return false; } };
 
-/** Fa scegliere una cartella e vi crea «Mangiamo-backup». Richiede un clic dell'utente. null se annulla. */
-export async function scegliCartella(): Promise<Destinazione | null> {
+/** Esito della scelta: la cartella, oppure il motivo per cui non è stata scelta. */
+export type SceltaCartella = { ok: true; destinazione: Destinazione } | { ok: false; motivo: "annullato" | "protetta" | "bloccato" | "errore" };
+
+/** Fa scegliere una cartella e vi crea «Mangiamo-backup». Richiede un clic dell'utente. */
+export async function scegliCartella(): Promise<SceltaCartella> {
+  let sceltaDir: Cartella;
   try {
-    const sceltaDir = await (window as unknown as { showDirectoryPicker(o: object): Promise<Cartella> }).showDirectoryPicker({ id: "mangiamo-backup", mode: "readwrite", startIn: "documents" });
+    sceltaDir = await (window as unknown as { showDirectoryPicker(o: object): Promise<Cartella> }).showDirectoryPicker({ id: "mangiamo-backup", mode: "readwrite", startIn: "documents" });
+  } catch (e) {
+    const n = (e as { name?: string })?.name;
+    if (n === "AbortError") return { ok: false, motivo: "annullato" };
+    if (n === "SecurityError") return { ok: false, motivo: window.self !== window.top ? "bloccato" : "protetta" };
+    return { ok: false, motivo: "errore" };
+  }
+  try {
     const cartella = await sceltaDir.getDirectoryHandle(CARTELLA_BACKUP, { create: true });
     const d = { cartella, scelta: sceltaDir.name };
     await scriviImpostazione("cartella", d);
-    return d;
-  } catch { return null; } // annullato o rifiutato
+    return { ok: true, destinazione: d };
+  } catch { return { ok: false, motivo: "errore" }; }
 }
 export const cartellaSalvata = (): Promise<Destinazione | null> => leggiImpostazione<Destinazione>("cartella");
 
