@@ -5,6 +5,7 @@ import { ALIMENTAZIONI, ATTIVITA, OBIETTIVI, PATOLOGIE, TIPI_PASTO } from "@/lib
 import type { Archivio } from "@/lib/archivio";
 import { sommaConsumo, type Consumi, type Scelte } from "@/lib/modelli";
 import { riepilogoFabbisogno } from "@/lib/fabbisogno";
+import { creaPianoInterno, cambiaPastoInterno } from "@/lib/motore/piano-interno";
 import PannelloIA, { type Registro } from "./PannelloIA";
 import { leggiProtetto, scriviProtetto } from "@/lib/memoria";
 import ListaSpesa from "./ListaSpesa";
@@ -232,6 +233,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       cambiaScelte(c.modelli as Scelte); setRegistro(c.consumi as Registro); scrivi(CONSUMI, JSON.stringify(c.consumi));
     },
   });
+  const interno = scelte.interno === true;
   const intestazioni = (): Record<string, string> => ({
     "content-type": "application/json",
     ...(chiave.trim() ? { "x-chiave-ia": chiave.trim() } : {}),
@@ -266,11 +268,20 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     const corpo = costruisciCorpo(m.dati, true);
     setLavoro(m.id);
     try {
-      const res = await fetch("/api/piano", { method: "POST", headers: intestazioni(), body: JSON.stringify(corpo) });
-      const dati = await res.json();
-      if (!res.ok) { setErrore(`${m.nome}: ${dati.errore || "Errore"}`); return null; }
-      registra(dati.consumi);
-      let nuovo = { ...dati, richiesta: corpo } as Esito;
+      let nuovo: Esito;
+      if (interno) {
+        // Senza IA: il piano lo compone il software, qui nel browser.
+        await new Promise((ok) => setTimeout(ok, 30)); // lascia disegnare «Preparo i piani…»
+        const out = creaPianoInterno(corpo);
+        if ("errore" in out) { setErrore(`${m.nome}: ${out.errore}`); return null; }
+        nuovo = out.esito;
+      } else {
+        const res = await fetch("/api/piano", { method: "POST", headers: intestazioni(), body: JSON.stringify(corpo) });
+        const dati = await res.json();
+        if (!res.ok) { setErrore(`${m.nome}: ${dati.errore || "Errore"}`); return null; }
+        registra(dati.consumi);
+        nuovo = { ...dati, richiesta: corpo } as Esito;
+      }
       if (grezzo) grezzo.piano = nuovo; // il piano senza pasti fissi: gli altri non devono ereditare quelli di questa persona
       // I pasti fissi dell'utente entrano nei giorni scelti, poi si rifanno controlli e spesa (senza IA).
       if (m.dati.pastiFissi?.length) nuovo = ricalcolaEsito(nuovo, applicaPastiFissi(nuovo.piano, m.dati.pastiFissi));
@@ -282,7 +293,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
   async function crea(tutti: boolean) {
     if (inCorso.current) return;
-    if (!chiave.trim()) { setErrore("Inserisci prima la tua chiave IA."); return; }
+    if (!interno && !chiave.trim()) { setErrore("Inserisci prima la tua chiave IA, oppure scegli «Solo software interno» in Modelli e consumi."); return; }
     setEditor(null);
     inCorso.current = true; setErrore(""); setPresi([]);
     try {
@@ -314,6 +325,11 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     setEditor(null);
     inCorso.current = true; setLavoro("pasto"); setErrore("");
     try {
+      if (interno) {
+        const out = cambiaPastoInterno(esito, giorno, pasto);
+        if ("errore" in out) setErrore(out.errore); else modifica(attivo.id, (m) => ({ ...m, esito: out.esito }));
+        return;
+      }
       const res = await fetch("/api/sostituisci", {
         method: "POST", headers: intestazioni(), body: JSON.stringify({ richiesta: esito.richiesta, piano: esito.piano, giorno, pasto }),
       });
@@ -474,6 +490,10 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   // Azioni per creare i piani: stesse in «Alimentazione» e «Pasti».
   const azioniCrea = (
     <div className="crea">
+      <label className="spunta" style={{ alignSelf: "flex-start" }}>
+        <input type="checkbox" checked={interno} onChange={(e) => cambiaScelte({ ...scelte, interno: e.target.checked })} />
+        Solo software interno (IA spenta)
+      </label>
       {membri.length > 1 && <ScegliPasti id="crea" modo={modoFam} cambia={scegliModo} />}
       <button className="invio" disabled={occupato || d.pasti.length === 0}>
         {lavoro === attivo.id ? "Preparo il piano…" : `Crea il piano per ${attivo.nome}`}
@@ -559,7 +579,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
               {lavoro === attivo.id ? <p>Sto preparando il piano: ci vuole qualche istante.</p> : (<>
                 <p>Il piano alimentare compare qui appena lo crei. Per crearlo servono tre cose:</p>
                 <ul className="passi">
-                  <li className={haChiave ? "fatto-ok" : ""}><span aria-hidden="true">{haChiave ? "✓" : "○"}</span> <span className="t">La tua chiave IA</span> <button type="button" className="sec pic" onClick={() => vaiA("modelli")}>Modelli e consumi</button></li>
+                  <li className={haChiave || interno ? "fatto-ok" : ""}><span aria-hidden="true">{haChiave || interno ? "✓" : "○"}</span> <span className="t">{interno ? "Software interno (senza IA)" : "La tua chiave IA, oppure il software interno"}</span> <button type="button" className="sec pic" onClick={() => vaiA("modelli")}>Modelli e consumi</button></li>
                   <li className={riep ? "fatto-ok" : ""}><span aria-hidden="true">{riep ? "✓" : "○"}</span> <span className="t">I dati di {attivo.nome}: età (da 14 anni), peso e altezza</span> <button type="button" className="sec pic" onClick={() => vaiA("profili")}>Profili e famiglia</button></li>
                   <li className={d.pasti.length > 0 ? "fatto-ok" : ""}><span aria-hidden="true">{d.pasti.length > 0 ? "✓" : "○"}</span> <span className="t">Almeno un pasto scelto</span> <button type="button" className="sec pic" onClick={() => vaiA("pasti")}>Pasti</button></li>
                 </ul>

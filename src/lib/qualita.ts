@@ -173,8 +173,9 @@ export function valutaQualita(piano: Piano, o: { alimentazione: string; kcalGior
         if (violate.length) r.push({ gravita: "grave", testo: `${g.nome}, ${p.tipo}: «${p.nome}» contiene ${violate.join(" e ")}, non ammessi nell'alimentazione ${o.alimentazione}.` });
       }
     }
+    // Con l'alimentazione vegana i legumi (tofu e simili compresi) sono l'unica fonte di proteine: due pasti al giorno non si possono evitare.
     for (const x of alimentiRipetuti(g).filter((y) => y.gruppo))
-      r.push({ gravita: "attenzione", testo: `${g.nome}: «${x.alimento}» compare in più pasti dello stesso giorno (${x.pasti.join(", ")}): non vanno ripetuti: scegli alimenti diversi.` });
+      r.push({ gravita: o.alimentazione === "vegana" && x.alimento === "legumi" ? "info" : "attenzione", testo: `${g.nome}: «${x.alimento}» compare in più pasti dello stesso giorno (${x.pasti.join(", ")}): non vanno ripetuti: scegli alimenti diversi.` });
     const kcal = g.pasti.reduce((a, p) => a + p.kcal, 0);
     if (o.kcalGiorno > 0 && Math.abs(kcal - o.kcalGiorno) / o.kcalGiorno > 0.25)
       r.push({ gravita: "attenzione", testo: `${g.nome}: ${Math.round(kcal)} kcal contro circa ${Math.round(o.kcalGiorno)} previste.` });

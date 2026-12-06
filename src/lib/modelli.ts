@@ -24,7 +24,7 @@ const ID_AMMESSI = new Set<string>(MODELLI_DISPONIBILI.map((m) => m.id));
 export const nomeModello = (id: string) => MODELLI_DISPONIBILI.find((m) => m.id === id)?.nome ?? id;
 
 /** Scelte dell'utente: un modello per compito; per la revisione anche "off" (nessuna revisione). */
-export type Scelte = { estrazione?: string; piano?: string; revisione?: string };
+export type Scelte = { estrazione?: string; piano?: string; revisione?: string; /** Vero: i piani li compone solo il software interno, senza IA e senza chiave. */ interno?: boolean };
 
 /** Legge le scelte dall'intestazione della richiesta, scartando tutto ciò che non è ammesso. */
 export function scelteDaIntestazione(testo: string | null | undefined): Scelte {
