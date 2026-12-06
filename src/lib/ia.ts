@@ -87,7 +87,7 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
     r.piattiRecenti.length ? `Piani precedenti di questa persona (non riproporre questi piatti né le stesse combinazioni: cambia piatti e ingredienti principali, e se ripeti qualche alimento comune usalo in abbinamenti nuovi): ${r.piattiRecenti.join("; ")}.` : "",
     r.spunti.length ? `Per variare, ispirati in questo piano a: ${r.spunti.join("; ")}. Usa almeno alcuni di questi spunti in giorni diversi, senza tralasciare le regole di qualità.` : "",
     r.daEvitare.length ? `NON voglio MAI mangiare: ${r.daEvitare.join(", ")}. Questi alimenti e piatti non devono comparire in nessun pasto né come ingrediente, nemmeno in piccole quantità o come condimento (condizione non negoziabile).` : "",
-    r.ingredienti.length ? `Ingredienti disponibili (usali in via prioritaria, puoi aggiungerne altri): ${r.ingredienti.join(", ")}.` : "",
+    r.ingredienti.length ? `Ingredienti scelti dall'utente (usali tutti a rotazione nella settimana, in giorni diversi; puoi aggiungerne altri): ${r.ingredienti.join(", ")}.` : "",
     ...r.frequenze.map((f) => {
       if (!r.frequenzeTassative) return `"${f.alimento}" deve comparire in ${f.volteSettimana} giorni a settimana.`;
       const n = giorniAttesi(f.volteSettimana, r.giorni);

@@ -7,6 +7,7 @@ import { fuoriStagione, NOME_ZONA } from "./stagione";
 import { trovaDaEvitare } from "./da-evitare";
 import { giaProposti, ingredientiTroppoRipetuti, ingredientiDiFila } from "./varieta";
 import { pastiDaFile } from "./piani-esempio";
+import { coperturaAlimenti } from "./copertura";
 import { fontiPasti, minimoDaFile, NOMI_PRIORITA } from "./priorita";
 
 export type Avviso = { gravita: "info" | "attenzione" | "grave"; testo: string };
@@ -58,6 +59,12 @@ export function analizzaPiano(
     avvisi.push({ gravita: x.principale && !r.frequenzeTassative ? "attenzione" : "info", testo: `«${x.alimento}» compare in ${x.volte} pasti nella settimana (al massimo ${x.massimo}): varia gli ingredienti principali.` });
   for (const x of ingredientiDiFila(piano).slice(0, 6))
     avvisi.push({ gravita: r.frequenzeTassative ? "info" : "attenzione", testo: `«${x.alimento}» c'è in ${x.giorni.length} giorni di fila (${x.giorni.join(", ")}): cambia verdure e ingredienti da un giorno all'altro, al massimo 2 giorni consecutivi.` });
+  // Gli alimenti scelti dall'utente (archivio e ingredienti in casa) devono davvero comparire, a rotazione.
+  {
+    const c = coperturaAlimenti(piano, [...(r.archivioAlimenti ?? []).map((x) => x.nome), ...r.ingredienti]);
+    if (c.usati < c.richiesti)
+      avvisi.push({ gravita: r.frequenzeTassative ? "info" : "attenzione", testo: `Nel piano compaiono solo ${c.usati} degli alimenti scelti dall'utente (ne servono almeno ${c.richiesti}). Mai usati: ${c.nonUsati.slice(0, 25).join(", ")}. Inseriscili nei pasti a rotazione, giorni diversi, al posto delle verdure e degli ingredienti ripetuti.` });
+  }
   // Se l'utente ha scelto come distribuire le calorie, ogni pasto deve avvicinarsi alla sua quota.
   if (r.ripartoPasti) {
     const previste = kcalPerPasto(obiettivo.kcal, r.pastiPerGiorno, r.ripartoPasti);
