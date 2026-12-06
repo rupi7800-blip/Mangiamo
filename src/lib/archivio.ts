@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { pulisciAlimenti } from "./alimenti";
+import { pulisciDaEvitare } from "./da-evitare";
 import { pulisciPastiFissi } from "./pasti-fissi";
 import { pulisciPianiEsempio } from "./piani-esempio";
 import { DATI_INIZIALI, leggiFamiglia, type Membro } from "./famiglia";
@@ -75,7 +76,7 @@ export function archivioOnline(db: SupabaseClient, famigliaId: string, chiave: C
         try {
           const c = await decifraJson<{ nome: string; dati: Record<string, unknown> }>(bd.cifrato, chiave, contesto(r.id, "dati"));
           const esito = be && èCifrato(be.cifrato) ? await decifraJson<Membro["esito"]>(be.cifrato, chiave, contesto(r.id, "esito")) : null;
-          const m: Membro = { id: r.id, nome: c.nome, dati: { ...DATI_INIZIALI, ...c.dati, prodotti: pulisciProdotti((c.dati as { prodotti?: unknown } | null)?.prodotti), alimenti: pulisciAlimenti((c.dati as { alimenti?: unknown } | null)?.alimenti), pianiEsempio: pulisciPianiEsempio((c.dati as { pianiEsempio?: unknown } | null)?.pianiEsempio), pastiFissi: pulisciPastiFissi((c.dati as { pastiFissi?: unknown } | null)?.pastiFissi) }, esito };
+          const m: Membro = { id: r.id, nome: c.nome, dati: { ...DATI_INIZIALI, ...c.dati, prodotti: pulisciProdotti((c.dati as { prodotti?: unknown } | null)?.prodotti), alimenti: pulisciAlimenti((c.dati as { alimenti?: unknown } | null)?.alimenti), pianiEsempio: pulisciPianiEsempio((c.dati as { pianiEsempio?: unknown } | null)?.pianiEsempio), pastiFissi: pulisciPastiFissi((c.dati as { pastiFissi?: unknown } | null)?.pastiFissi), daEvitare: pulisciDaEvitare((c.dati as { daEvitare?: unknown } | null)?.daEvitare) }, esito };
           ultimo.set(m.id, impronta(m));
           membri.push(m);
         } catch {

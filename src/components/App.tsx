@@ -22,6 +22,7 @@ import Esporta from "./Esporta";
 import ScegliPasti from "./ScegliPasti";
 import PulsanteSalva from "./PulsanteSalva";
 import { derivaEsito, modoPasti, type ModoPasti } from "@/lib/pasti-famiglia";
+import DaEvitare from "./DaEvitare";
 import PastiFissi from "./PastiFissi";
 import { applicaPastiFissi } from "@/lib/pasti-fissi";
 import EditorPasto from "./EditorPasto";
@@ -667,6 +668,9 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <p className="macro">Condizioni di salute (facoltative)</p>
           <Spunte voci={PATOLOGIE} scelte={d.patologie} cambia={(v) => agg("patologie", v)} />
           <label>Esigenze particolari (sport, lavoro, turni…) <input maxLength={300} value={d.esigenze} onChange={(e) => agg("esigenze", e.target.value)} /></label>
+        </fieldset>
+        <fieldset><legend>Cosa {attivo.nome} non vuole mangiare</legend>
+          <DaEvitare nome={attivo.nome} elenco={d.daEvitare ?? []} cambia={(v) => agg("daEvitare", v)} />
         </fieldset>
           <CaricaFile tipo="piani" titolo={`Carica i piani di alimentazione che già hai (${attivo.nome})`}
             aiuto="Carica i piani alimentari che già possiedi: l'IA li legge e li prende ad esempio per creare i nuovi, senza copiarli."

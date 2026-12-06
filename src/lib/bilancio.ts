@@ -4,6 +4,7 @@ import { kcalPerPasto, metabolismoBasale } from "./nutrition";
 import { valutaQualita } from "./qualita";
 import { giornoHa } from "./frequenze";
 import { fuoriStagione, NOME_ZONA } from "./stagione";
+import { trovaDaEvitare } from "./da-evitare";
 
 export type Avviso = { gravita: "info" | "attenzione" | "grave"; testo: string };
 
@@ -28,6 +29,9 @@ export function analizzaPiano(
     if (mancano.length) avvisi.push({ gravita: "attenzione", testo: `${giorno.nome}: mancano ${mancano.join(", ")}.` });
     if (inPiu.length) avvisi.push({ gravita: "attenzione", testo: `${giorno.nome}: pasti non richiesti (${inPiu.join(", ")}).` });
   }
+  // Alimenti e piatti che la persona non vuole: è un obbligo, non un consiglio.
+  for (const x of trovaDaEvitare(piano, r.daEvitare ?? []).slice(0, 10))
+    avvisi.push({ gravita: "grave", testo: `${x.giorno}, ${x.pasto}: contiene «${x.voce}», che non vuoi mangiare. Scegli un altro piatto.` });
   // Se l'utente ha scelto come distribuire le calorie, ogni pasto deve avvicinarsi alla sua quota.
   if (r.ripartoPasti) {
     const previste = kcalPerPasto(obiettivo.kcal, r.pastiPerGiorno, r.ripartoPasti);

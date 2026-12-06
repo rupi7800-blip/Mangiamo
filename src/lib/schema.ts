@@ -26,6 +26,8 @@ export const richiestaSchema = z.object({
   esigenze: z.string().max(300).optional(), // es. "turni di notte", "gara di ciclismo"
   kcalManuali: z.number().int().min(1000).max(6000).optional(),
   ingredienti: z.array(z.string().trim().min(1).max(80)).max(80).default([]),
+  // Alimenti o piatti che la persona non vuole mangiare: mai nel piano.
+  daEvitare: z.array(z.string().trim().min(1).max(60)).max(60).default([]),
   giorni: z.number().int().min(1).max(7).default(7), // da 1 a 7 giorni, a partire da lunedì
   pastiPerGiorno: z.array(z.enum(TIPI_PASTO)).min(1).max(5)
     .refine((a) => new Set(a).size === a.length, "Pasti ripetuti").default(["colazione", "pranzo", "cena"]),

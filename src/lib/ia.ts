@@ -82,6 +82,7 @@ export function costruisciRichiesta(r: Richiesta, obiettivo: Macro, avvisiPreced
     `${r.ripartoPasti ? "Calorie per pasto scelte dall'utente (rispettale, con uno scarto massimo del 10%)" : "Calorie indicative per pasto"}: ${Object.entries(kcalPerPasto(obiettivo.kcal, r.pastiPerGiorno, r.ripartoPasti)).map(([t, k]) => `${t} circa ${k} kcal`).join(", ")}. Spuntino e merenda sono piccoli: frutta, yogurt, frutta secca, pane e simili.`,
     `Tempo massimo per pasto: ${r.minutiPerPasto} minuti.`,
     r.budgetSettimanaleEuro ? `Budget settimanale: ${r.budgetSettimanaleEuro} €.` : "",
+    r.daEvitare.length ? `NON voglio MAI mangiare: ${r.daEvitare.join(", ")}. Questi alimenti e piatti non devono comparire in nessun pasto né come ingrediente, nemmeno in piccole quantità o come condimento (condizione non negoziabile).` : "",
     r.ingredienti.length ? `Ingredienti disponibili (usali in via prioritaria, puoi aggiungerne altri): ${r.ingredienti.join(", ")}.` : "",
     ...r.frequenze.map((f) => {
       if (!r.frequenzeTassative) return `"${f.alimento}" deve comparire in ${f.volteSettimana} giorni a settimana.`;

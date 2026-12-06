@@ -13,10 +13,12 @@ import * as alimenti from "./alimenti";
 import * as pianiEsempio from "./piani-esempio";
 import * as prodotti from "./prodotti";
 import { leggiFile, ErroreFile } from "./lettura-file";
+import * as daEvitare from "./da-evitare";
 import { applicaPastiFissi, nomiGiorni, perTipo, pulisciPastiFissi } from "./pasti-fissi";
 import { evitaPiattiRipetuti, separaRipetizioni } from "./ripetizioni";
 
 (globalThis as unknown as { Mangiamo: unknown }).Mangiamo = {
+  daEvitare,
   pastiFissi: { applicaPastiFissi, nomiGiorni, perTipo, pulisciPastiFissi },
   esporta: { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBITI, MIME },
   pasto: { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto },

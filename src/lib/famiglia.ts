@@ -6,6 +6,7 @@ import { pulisciProdotti, type ProdottoSpesa } from "./prodotti";
 import { TIPI_PASTO } from "./schema";
 import { ripartoValido, type RipartoTesto } from "./riparto";
 import { STAGIONI, ZONE, stagioneCorrente, type Stagione } from "./stagione";
+import { pulisciDaEvitare, citaVoce } from "./da-evitare";
 import { pulisciPastiFissi, type PastoFisso } from "./pasti-fissi";
 import { pulisciPianiEsempio, type PianoEsempio } from "./piani-esempio";
 import { alimentiPerRichiesta, pulisciAlimenti, type AlimentoArchivio } from "./alimenti";
@@ -23,6 +24,7 @@ export type Dati = {
   soloStagione: boolean; // solo frutta e verdura di stagione
   stagione: string; // "" = quella di oggi
   zona: string; // "" = tutta Italia
+  daEvitare: string[]; // alimenti o piatti che non vuole mangiare
   pastiFissi: PastoFisso[]; // pasti preferiti scritti dall'utente, con i giorni in cui mangiarli
   pastiFamiglia: string; // "diversi" | "uguali" | "quantita": come si preparano i pasti per più persone (vale per tutta la famiglia)
   incluso: boolean; // fa parte del piano e della spesa della famiglia (false = escluso dalla selezione)
@@ -40,7 +42,7 @@ export type Membro = { id: string; nome: string; dati: Dati; esito: Esito | null
 export const DATI_INIZIALI: Dati = {
   sesso: "uomo", eta: "40", peso: "75", altezza: "175", attivita: "moderata", obiettivo: "mantenere",
   alimentazione: "mediterranea", patologie: [], esigenze: "", kcal: "",
-  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", frequenzeTassative: false, prodotti: [], riparto: {}, alimenti: [], pianiEsempio: [], soloStagione: false, stagione: "", zona: "", pastiFamiglia: "diversi", pastiFissi: [], incluso: true,
+  pasti: ["colazione", "pranzo", "cena"], giorni: "7", minuti: "30", budget: "", ingredienti: "", frequenze: "", frequenzeTassative: false, prodotti: [], riparto: {}, alimenti: [], pianiEsempio: [], soloStagione: false, stagione: "", zona: "", pastiFamiglia: "diversi", pastiFissi: [], daEvitare: [], incluso: true,
 };
 
 /** Identificativo UUID v4 (serve anche all'archivio online). */
@@ -54,7 +56,7 @@ export function nuovoId(): string {
 }
 
 export function nuovoMembro(nome: string, dati: Dati = DATI_INIZIALI): Membro {
-  return { id: nuovoId(), nome: nome.trim() || "Persona", dati: { ...dati, patologie: [], pasti: [...dati.pasti], prodotti: [], riparto: {}, pastiFissi: [], alimenti: pulisciAlimenti(dati.alimenti), pianiEsempio: [], incluso: true }, esito: null };
+  return { id: nuovoId(), nome: nome.trim() || "Persona", dati: { ...dati, patologie: [], pasti: [...dati.pasti], prodotti: [], riparto: {}, pastiFissi: [], daEvitare: [], alimenti: pulisciAlimenti(dati.alimenti), pianiEsempio: [], incluso: true }, esito: null };
 }
 
 const lista = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -81,12 +83,13 @@ export function costruisciCorpo(d: Dati) {
   const riparto = ripartoValido(d.riparto, pasti);
   const stagione = ((STAGIONI as readonly string[]).includes(d.stagione) ? d.stagione : stagioneCorrente()) as Stagione;
   const pianiEsempio = pulisciPianiEsempio(d.pianiEsempio);
-  const archivio = alimentiPerRichiesta(pulisciAlimenti(d.alimenti), { soloStagione: d.soloStagione === true, stagione });
+  const daEvitare = pulisciDaEvitare(d.daEvitare);
+  const archivio = alimentiPerRichiesta(pulisciAlimenti(d.alimenti).filter((a) => !daEvitare.some((e) => citaVoce(a.nome, e))), { soloStagione: d.soloStagione === true, stagione });
   return {
     ...(riparto ? { ripartoPasti: riparto } : {}),
     profilo: { sesso: d.sesso, eta: num(d.eta), pesoKg: num(d.peso), altezzaCm: num(d.altezza), attivita: d.attivita, obiettivo: d.obiettivo },
     alimentazione: d.alimentazione, patologie: d.patologie, esigenze: d.esigenze.trim() || undefined,
-    kcalManuali: num(d.kcal), ingredienti: lista(d.ingredienti),
+    kcalManuali: num(d.kcal), ingredienti: lista(d.ingredienti).filter((i) => !daEvitare.some((e) => citaVoce(i, e))), daEvitare,
     giorni: giorniValidi(d.giorni), pastiPerGiorno: pasti, minutiPerPasto: num(d.minuti) ?? 30,
     budgetSettimanaleEuro: num(d.budget),
     frequenze,
@@ -122,7 +125,7 @@ export function leggiFamiglia(testo: string | null): { membri: Membro[]; attivo:
     if (!o || !Array.isArray(o.membri) || o.membri.length === 0) return null;
     const membri: Membro[] = o.membri
       .filter((m: any) => m && typeof m.id === "string" && typeof m.nome === "string" && m.dati)
-      .map((m: any) => ({ id: m.id, nome: m.nome, dati: { ...DATI_INIZIALI, ...m.dati, prodotti: pulisciProdotti(m.dati.prodotti), alimenti: pulisciAlimenti(m.dati.alimenti), pianiEsempio: pulisciPianiEsempio(m.dati.pianiEsempio), pastiFissi: pulisciPastiFissi(m.dati.pastiFissi), incluso: m.dati.incluso !== false }, esito: m.esito ?? null }));
+      .map((m: any) => ({ id: m.id, nome: m.nome, dati: { ...DATI_INIZIALI, ...m.dati, prodotti: pulisciProdotti(m.dati.prodotti), alimenti: pulisciAlimenti(m.dati.alimenti), pianiEsempio: pulisciPianiEsempio(m.dati.pianiEsempio), pastiFissi: pulisciPastiFissi(m.dati.pastiFissi), daEvitare: pulisciDaEvitare(m.dati.daEvitare), incluso: m.dati.incluso !== false }, esito: m.esito ?? null }));
     if (!membri.length) return null;
     return { membri, attivo: membri.some((m) => m.id === o.attivo) ? o.attivo : membri[0].id };
   } catch { return null; }
