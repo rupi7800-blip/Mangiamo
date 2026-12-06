@@ -24,6 +24,7 @@ import PulsanteSalva from "./PulsanteSalva";
 import { derivaEsito, modoPasti, type ModoPasti } from "@/lib/pasti-famiglia";
 import DaEvitare from "./DaEvitare";
 import PastiFissi from "./PastiFissi";
+import { ricordaPiano } from "@/lib/varieta";
 import { applicaPastiFissi } from "@/lib/pasti-fissi";
 import EditorPasto from "./EditorPasto";
 import { aggiungiPasto, daPasto, pastoVuoto, tipoProposto, togliPastoDelUtente, type Pasto } from "@/lib/pasto-utente";
@@ -235,7 +236,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
   /** Crea il piano di una persona. Restituisce false se c'è stato un errore. */
   async function creaPer(m: Membro): Promise<Esito | null> {
-    const corpo = costruisciCorpo(m.dati);
+    const corpo = costruisciCorpo(m.dati, true);
     setLavoro(m.id);
     try {
       const res = await fetch("/api/piano", { method: "POST", headers: intestazioni(), body: JSON.stringify(corpo) });
@@ -245,7 +246,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       let nuovo = { ...dati, richiesta: corpo } as Esito;
       // I pasti fissi dell'utente entrano nei giorni scelti, poi si rifanno controlli e spesa (senza IA).
       if (m.dati.pastiFissi?.length) nuovo = ricalcolaEsito(nuovo, applicaPastiFissi(nuovo.piano, m.dati.pastiFissi));
-      modifica(m.id, (x) => ({ ...x, esito: nuovo }));
+      modifica(m.id, (x) => ({ ...x, esito: nuovo, dati: { ...x.dati, storicoPiatti: ricordaPiano(x.dati.storicoPiatti ?? [], nuovo.piano) } }));
       return nuovo;
     } catch { setErrore("Connessione non riuscita."); return null; }
     finally { setLavoro(null); }

@@ -5,6 +5,7 @@ import { valutaQualita } from "./qualita";
 import { giornoHa } from "./frequenze";
 import { fuoriStagione, NOME_ZONA } from "./stagione";
 import { trovaDaEvitare } from "./da-evitare";
+import { giaProposti, ingredientiTroppoRipetuti } from "./varieta";
 
 export type Avviso = { gravita: "info" | "attenzione" | "grave"; testo: string };
 
@@ -32,6 +33,12 @@ export function analizzaPiano(
   // Alimenti e piatti che la persona non vuole: è un obbligo, non un consiglio.
   for (const x of trovaDaEvitare(piano, r.daEvitare ?? []).slice(0, 10))
     avvisi.push({ gravita: "grave", testo: `${x.giorno}, ${x.pasto}: contiene «${x.voce}», che non vuoi mangiare. Scegli un altro piatto.` });
+  // Varietà: niente piatti dei piani precedenti e niente ingredienti principali ripetuti troppo spesso nella settimana.
+  for (const x of giaProposti(piano, r.piattiRecenti ?? []).slice(0, 6))
+    avvisi.push({ gravita: "attenzione", testo: `${x.dove}: «${x.nome}» c'era già nei piani precedenti: proponi un piatto nuovo.` });
+  for (const x of ingredientiTroppoRipetuti(piano).slice(0, 6))
+    // Solo fonti proteiche, pasta e riso fanno rifare il piano all'IA (non con frequenze obbligatorie, che hanno la precedenza); gli altri ingredienti sono un'indicazione.
+    avvisi.push({ gravita: x.principale && !r.frequenzeTassative ? "attenzione" : "info", testo: `«${x.alimento}» compare in ${x.volte} pasti nella settimana (al massimo ${x.massimo}): varia gli ingredienti principali.` });
   // Se l'utente ha scelto come distribuire le calorie, ogni pasto deve avvicinarsi alla sua quota.
   if (r.ripartoPasti) {
     const previste = kcalPerPasto(obiettivo.kcal, r.pastiPerGiorno, r.ripartoPasti);

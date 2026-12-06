@@ -27,6 +27,10 @@ export const richiestaSchema = z.object({
   kcalManuali: z.number().int().min(1000).max(6000).optional(),
   ingredienti: z.array(z.string().trim().min(1).max(80)).max(80).default([]),
   // Alimenti o piatti che la persona non vuole mangiare: mai nel piano.
+  // Piatti dei piani precedenti di questa persona (con gli ingredienti principali): non vanno riproposti.
+  piattiRecenti: z.array(z.string().trim().min(1).max(120)).max(60).default([]),
+  // Stili e ingredienti scelti a caso a ogni piano, per variare davvero.
+  spunti: z.array(z.string().trim().min(1).max(120)).max(8).default([]),
   daEvitare: z.array(z.string().trim().min(1).max(60)).max(60).default([]),
   giorni: z.number().int().min(1).max(7).default(7), // da 1 a 7 giorni, a partire da lunedì
   pastiPerGiorno: z.array(z.enum(TIPI_PASTO)).min(1).max(5)

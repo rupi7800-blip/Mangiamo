@@ -6,7 +6,8 @@ import { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBI
 import { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto } from "./pasto-utente";
 import { descriviCosto, formattaEuro } from "./spesa";
 import { frequenzeRispettate, rispettaFrequenze, pastoHa, giorniAttesi } from "./frequenze";
-import { alimentiRipetuti, pastiRipetuti } from "./qualita";
+import { alimentiRipetuti, pastiRipetuti, firmaNome, usoIngredientiPrincipali } from "./qualita";
+import * as varieta from "./varieta";
 import { leggiProtetto, scriviProtetto } from "./memoria";
 import * as stagione from "./stagione";
 import * as alimenti from "./alimenti";
@@ -19,6 +20,7 @@ import { evitaPiattiRipetuti, separaRipetizioni } from "./ripetizioni";
 
 (globalThis as unknown as { Mangiamo: unknown }).Mangiamo = {
   daEvitare,
+  varieta: { ...varieta, firmaNome, usoIngredientiPrincipali },
   pastiFissi: { applicaPastiFissi, nomiGiorni, perTipo, pulisciPastiFissi },
   esporta: { costruisciDocumento, genera, nomeFile, ETICHETTA_FORMATO, FORMATI, AMBITI, MIME },
   pasto: { aggiungiPasto, daPasto, kcalDaMacro, LIMITI, pastoVuoto, tipoProposto, togliPastoDelUtente, validaPasto },
