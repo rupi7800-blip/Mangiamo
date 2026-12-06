@@ -9,8 +9,8 @@ const numero = (t: string) => { const n = Number(t.trim().replace(",", ".")); re
  * Modulo per scrivere o modificare un pasto: nome, ingredienti, valori nutrizionali, tempo, costo e come si prepara.
  * Le calorie si calcolano dai macro. Con `tipoModificabile` si sceglie anche il tipo (pasto nuovo).
  */
-export default function EditorPasto({ iniziale, nuovo, tipoModificabile, salva, annulla, togli }: {
-  iniziale: CampiPasto; nuovo: boolean; tipoModificabile: boolean;
+export default function EditorPasto({ iniziale, nuovo, tipoModificabile, salva, annulla, togli, titolo, etichetta }: {
+  iniziale: CampiPasto; nuovo: boolean; tipoModificabile: boolean; titolo?: string; etichetta?: string;
   salva: (p: Pasto) => void; annulla: () => void; togli?: () => void;
 }) {
   const [c, setC] = useState<CampiPasto>(iniziale);
@@ -34,7 +34,7 @@ export default function EditorPasto({ iniziale, nuovo, tipoModificabile, salva, 
 
   return (
     <form className="editor" onSubmit={conferma} noValidate>
-      <b>{nuovo ? "Nuovo pasto" : "Modifica il pasto"}</b>
+      <b>{titolo ?? (nuovo ? "Nuovo pasto" : "Modifica il pasto")}</b>
       {tipoModificabile && (
         <label>Tipo di pasto
           <select value={c.tipo} onChange={(e) => agg("tipo", e.target.value)}>{TIPI_PASTO.map((t) => <option key={t}>{t}</option>)}</select>
@@ -85,7 +85,7 @@ export default function EditorPasto({ iniziale, nuovo, tipoModificabile, salva, 
       </label>
 
       <div className="riga">
-        <button>{nuovo ? "Aggiungi al piano" : "Salva modifiche"}</button>
+        <button>{etichetta ?? (nuovo ? "Aggiungi al piano" : "Salva modifiche")}</button>
         <button type="button" className="sec" onClick={annulla}>Annulla</button>
         {togli && <button type="button" className="sec" onClick={togli}>Togli questo pasto</button>}
       </div>

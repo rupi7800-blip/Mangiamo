@@ -22,6 +22,8 @@ import Esporta from "./Esporta";
 import ScegliPasti from "./ScegliPasti";
 import PulsanteSalva from "./PulsanteSalva";
 import { derivaEsito, modoPasti, type ModoPasti } from "@/lib/pasti-famiglia";
+import PastiFissi from "./PastiFissi";
+import { applicaPastiFissi } from "@/lib/pasti-fissi";
 import EditorPasto from "./EditorPasto";
 import { aggiungiPasto, daPasto, pastoVuoto, tipoProposto, togliPastoDelUtente, type Pasto } from "@/lib/pasto-utente";
 import { ricalcolaEsito } from "@/lib/ricalcolo";
@@ -239,7 +241,9 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
       const dati = await res.json();
       if (!res.ok) { setErrore(`${m.nome}: ${dati.errore || "Errore"}`); return null; }
       registra(dati.consumi);
-      const nuovo = { ...dati, richiesta: corpo } as Esito;
+      let nuovo = { ...dati, richiesta: corpo } as Esito;
+      // I pasti fissi dell'utente entrano nei giorni scelti, poi si rifanno controlli e spesa (senza IA).
+      if (m.dati.pastiFissi?.length) nuovo = ricalcolaEsito(nuovo, applicaPastiFissi(nuovo.piano, m.dati.pastiFissi));
       modifica(m.id, (x) => ({ ...x, esito: nuovo }));
       return nuovo;
     } catch { setErrore("Connessione non riuscita."); return null; }
@@ -531,7 +535,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         {tastoSalva}
       </>)}
 
-      {sezione === "pasti" && (
+      {sezione === "pasti" && (<>
         <form onSubmit={(e) => { e.preventDefault(); crea(false); }}>
         <fieldset><legend>Quali pasti</legend>
           <p className="macro">Il piano parte da lunedì: con 7 giorni copre tutta la settimana.</p>
@@ -562,7 +566,12 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         {azioniCrea}
         {tastoSalva}
         </form>
-      )}
+        <fieldset><legend>I miei pasti fissi</legend>
+          <p className="macro">Pasti scritti da te, catalogati per tipo. Scegli in quali giorni mangiarli: il piano li userà al posto di quelli proposti.</p>
+          <PastiFissi fissi={d.pastiFissi ?? []} cambia={(v) => agg("pastiFissi", v)}
+            applica={esito ? () => cambiaPiano((p) => applicaPastiFissi(p, d.pastiFissi ?? [])) : undefined} />
+        </fieldset>
+      </>)}
 
       {sezione === "archivio" && (<>
         {membri.length > 1 && <ScegliPersone id="dispensa" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
