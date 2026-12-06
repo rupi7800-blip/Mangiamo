@@ -27,6 +27,9 @@ import DaEvitare from "./DaEvitare";
 import RicercaWeb from "./RicercaWeb";
 import PastiFissi from "./PastiFissi";
 import PrioritaFonti from "./PrioritaFonti";
+import PiattiMiei from "./PiattiMiei";
+import RiepilogoListe from "./RiepilogoListe";
+import { tuttiIPiatti } from "@/lib/piani-esempio";
 import PannelloBackup, { useBackup } from "./Backup";
 import { ricordaPiano } from "@/lib/varieta";
 import { applicaPastiFissi } from "@/lib/pasti-fissi";
@@ -434,6 +437,8 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
     applica(id, (m) => ({ ...m, dati: { ...m.dati, alimenti: lista } }));
     return `${n === 0 ? "nessun alimento trovato" : n === 1 ? "aggiunto 1 alimento" : `aggiunti ${n} alimenti`} all'archivio${pieno ? " (l'archivio è pieno)" : ""}.`;
   };
+  /** Apre una sezione e porta alla lista scelta. */
+  const vaiAElenco = (sez: Sezione, id: string) => { vaiA(sez); setTimeout(() => document.getElementById(id)?.scrollIntoView?.({ behavior: "smooth", block: "start" }), 120); };
   const haChiave = chiave.trim().length > 0;
   const occupato = lavoro !== null;
 
@@ -633,7 +638,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
         {azioniCrea}
         {tastoSalva}
         </form>
-        <fieldset><legend>I miei pasti fissi</legend>
+        <fieldset id="elenco-fissi"><legend>I miei pasti fissi</legend>
           <p className="macro">Pasti scritti da te, catalogati per tipo. Scegli in quali giorni mangiarli: il piano li userà al posto di quelli proposti.</p>
           <PastiFissi fissi={d.pastiFissi ?? []} cambia={(v) => agg("pastiFissi", v)}
             applica={esito ? () => cambiaPiano((p) => applicaPastiFissi(p, d.pastiFissi ?? [])) : undefined} />
@@ -642,6 +647,14 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
 
       {sezione === "archivio" && (<>
         {membri.length > 1 && <ScegliPersone id="dispensa" membri={membri} scelti={scelti} setScelti={setSceltaPersone} cambia={includi} tutti={tuttoIlNucleo} />}
+        <RiepilogoListe nome={attivo.nome} voci={[
+          { etichetta: "alimenti in archivio", n: (d.alimenti ?? []).length, vai: () => vaiAElenco("archivio", "elenco-alimenti"), aiuto: "Aggiungi gli alimenti che usi" },
+          { etichetta: "prodotti della spesa", n: d.prodotti.length, vai: () => vaiAElenco("archivio", "elenco-prodotti"), aiuto: "Scrivi cosa ti serve" },
+          { etichetta: "prezzi reali", n: (d.spese ?? []).length, vai: () => vaiAElenco("archivio", "elenco-spese"), aiuto: "Carica uno scontrino" },
+          { etichetta: "piatti miei", n: tuttiIPiatti(d.pianiEsempio ?? []).length, vai: () => vaiAElenco("profili", "elenco-piatti"), aiuto: "Carica un piano o scrivili" },
+          { etichetta: "pasti fissi", n: (d.pastiFissi ?? []).length, vai: () => vaiAElenco("pasti", "elenco-fissi"), aiuto: "Aggiungi i tuoi pasti" },
+          { etichetta: "cose da non mangiare", n: (d.daEvitare ?? []).length, vai: () => vaiAElenco("profili", "elenco-evitare"), aiuto: "Elenca ciò che eviti" },
+        ]} />
         <fieldset><legend>Cerca alimenti e ricette</legend>
           <RicercaWeb diStagione={[...stagioneOra.frutta, ...stagioneOra.verdura]}
             aggiungiProdotto={(nome) => {
@@ -666,7 +679,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           )}
           {spesaBlocco}
         </fieldset>
-        <fieldset><legend>I tuoi prodotti ({attivo.nome})</legend>
+        <fieldset id="elenco-prodotti"><legend>I tuoi prodotti ({attivo.nome})</legend>
           <p className="macro">Prodotti che vuoi nella lista della spesa oltre agli ingredienti del piano (caffè, detersivo, latte…). Restano salvati finché non li togli.</p>
           <CaricaFile tipo="prodotti" titolo="Carica una lista di prodotti che già hai"
             aiuto="Carica una lista della spesa o un elenco di prodotti: l'IA lo legge e aggiunge i prodotti qui sotto."
@@ -674,7 +687,7 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <ListaSpesa famiglia={false} voci={[]} titoloVoci="" persone={membri.map((m) => ({ id: m.id, nome: m.nome, prodotti: m.dati.prodotti }))}
             attivoId={attivo.id} cambia={cambiaProdotti} presi={presi} setPresi={setPresi} />
         </fieldset>
-        <fieldset><legend>Le tue spese reali ({attivo.nome})</legend>
+        <fieldset id="elenco-spese"><legend>Le tue spese reali ({attivo.nome})</legend>
           <CaricaFile tipo="spese" titolo="Carica scontrini o liste delle spese"
             aiuto="Carica uno scontrino (foto PNG o PDF), un estratto del supermercato o un foglio con le tue spese: l'IA legge prodotto, quantità e importo, e l'app calcola il costo reale dei piani con i tuoi prezzi."
             intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviSpese(attivo.id)} />
@@ -761,13 +774,14 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
             aiuto="Carica quello che hai: piani alimentari, liste della spesa, elenchi di alimenti o di cose che non mangi. L'IA capisce da sola cosa contiene ogni file e lo mette al suo posto."
             intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviAuto(attivo.id)} />
         </fieldset>
-        <fieldset><legend>Cosa {attivo.nome} non vuole mangiare</legend>
+        <fieldset id="elenco-evitare"><legend>Cosa {attivo.nome} non vuole mangiare</legend>
           <DaEvitare nome={attivo.nome} elenco={d.daEvitare ?? []} cambia={(v) => agg("daEvitare", v)} />
         </fieldset>
           <CaricaFile tipo="piani" titolo={`Carica i piani di alimentazione che già hai (${attivo.nome})`}
             aiuto="Carica i piani alimentari che già possiedi: l'IA li legge e li prende ad esempio per creare i nuovi, senza copiarli."
             intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviPiano(attivo.id)} />
-          <PianiEsempio piani={d.pianiEsempio ?? []} togli={(id) => modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, pianiEsempio: togliPianoEsempio(m.dati.pianiEsempio ?? [], id) } }))} />
+          <PianiEsempio piani={(d.pianiEsempio ?? []).filter((p) => p.id !== "piatti-miei")} togli={(id) => modifica(attivo.id, (m) => ({ ...m, dati: { ...m.dati, pianiEsempio: togliPianoEsempio(m.dati.pianiEsempio ?? [], id) } }))} />
+          <PiattiMiei piani={d.pianiEsempio ?? []} cambia={(l) => agg("pianiEsempio", l)} />
         {membri.length > 1 && (
           <button type="button" className="invio sec" style={{ marginTop: 8 }} onClick={rimuovi}>
             {conferma ? `Conferma: rimuovi ${attivo.nome}` : `Rimuovi ${attivo.nome}`}

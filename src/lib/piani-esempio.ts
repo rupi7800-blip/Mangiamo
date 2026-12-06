@@ -95,3 +95,39 @@ export function pastiDaFile(
   }
   return { totale, usati: dove.length, dove, piattiDiversi: firme.size };
 }
+
+// ---------- Gestione dei singoli piatti ----------
+export const ID_PIANO_MIO = "piatti-miei";
+export type PiattoConFonte = PiattoEsempio & { pianoId: string; fonte: string; indice: number };
+
+/** Tutti i piatti di tutti i file, ognuno con il file da cui viene e il suo posto, per poterlo cercare, correggere o togliere. */
+export const tuttiIPiatti = (piani: PianoEsempio[]): PiattoConFonte[] =>
+  piani.flatMap((p) => (p.piatti ?? []).map((x, indice) => ({ ...x, pianoId: p.id, fonte: p.id === ID_PIANO_MIO ? "scritto da me" : p.nome, indice })));
+
+const sostituisciPiatti = (piani: PianoEsempio[], pianoId: string, f: (l: PiattoEsempio[]) => PiattoEsempio[]): PianoEsempio[] =>
+  piani.map((p) => (p.id === pianoId ? { ...p, piatti: f(p.piatti ?? []) } : p));
+
+export const togliPiatto = (piani: PianoEsempio[], pianoId: string, indice: number): PianoEsempio[] =>
+  sostituisciPiatti(piani, pianoId, (l) => l.filter((_, i) => i !== indice));
+
+/** Corregge un piatto (nome, pasto, ingredienti). null se il piatto non è valido o è uguale a un altro già presente. */
+export function modificaPiatto(piani: PianoEsempio[], pianoId: string, indice: number, nuovo: PiattoEsempio): PianoEsempio[] | null {
+  const p = pulisciPiatti([nuovo])[0];
+  const piano = piani.find((x) => x.id === pianoId);
+  if (!p || !piano?.piatti?.[indice]) return null;
+  const chiave = (x: PiattoEsempio) => `${x.pasto}|${x.nome.toLowerCase()}`;
+  if (piano.piatti.some((x, i) => i !== indice && chiave(x) === chiave(p))) return null;
+  return sostituisciPiatti(piani, pianoId, (l) => l.map((x, i) => (i === indice ? p : x)));
+}
+
+/** Aggiunge un piatto scritto a mano (sta nel gruppo «Piatti scritti da me»). null se non valido, doppione o non c'è più posto. */
+export function aggiungiPiattoMio(piani: PianoEsempio[], nuovo: PiattoEsempio): PianoEsempio[] | null {
+  const p = pulisciPiatti([nuovo])[0];
+  if (!p) return null;
+  const mio = piani.find((x) => x.id === ID_PIANO_MIO);
+  if (mio) {
+    const l = [...(mio.piatti ?? []), p], pulita = pulisciPiatti(l);
+    return pulita.length === l.length ? sostituisciPiatti(piani, ID_PIANO_MIO, () => pulita) : null;
+  }
+  return piani.length >= MAX_PIANI_ESEMPIO ? null : [...piani, { id: ID_PIANO_MIO, nome: "Piatti scritti da me", testo: "Piatti che ho scritto io, uno per uno.", piatti: [p] }];
+}
