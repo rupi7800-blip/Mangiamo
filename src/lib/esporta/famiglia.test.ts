@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costruisciDocumento, nomeFile, type PersonaEsportata } from "./index";
+import { costruisciDocumento, genera, FORMATI, nomeFile, type PersonaEsportata } from "./index";
 
 const persona = (nome: string): PersonaEsportata => ({
   nome,
@@ -22,5 +22,13 @@ describe("esportazione di tutta la famiglia", () => {
   it("piano e lista insieme: tutti i piani e la lista unica", () => {
     const doc = costruisciDocumento({ nomeApp: "Mangiamo", data: d, ambito: "tutto", persone: [persona("Anna"), persona("Luca")], lista, famiglia: true });
     expect(doc.sezioni.map((s) => s.titolo)).toEqual(["Piano di Anna", "Piano di Luca", "Lista della spesa", "Note"]);
+  });
+  it("foglio ridotto: una sola sezione con nome, giorno, pasto, piatto e ingredienti con le quantità", () => {
+    const doc = costruisciDocumento({ nomeApp: "Mangiamo", data: d, ambito: "tutto", persone: [persona("Anna"), persona("Luca")], lista, famiglia: true, ridotto: true });
+    expect(doc.sezioni.map((s) => s.titolo)).toEqual(["Piano della famiglia", "Lista della spesa", "Note"]);
+    const t = doc.sezioni[0].blocchi[0];
+    expect(t.tipo === "tabella" && t.intestazioni).toEqual(["Nome", "Giorno", "Pasto", "Piatto", "Ingredienti e quantità"]);
+    expect(t.tipo === "tabella" && t.righe).toEqual([["Anna", "Lunedì", "pranzo", "Riso", "riso 80 g"], ["Luca", "Lunedì", "pranzo", "Riso", "riso 80 g"]]);
+    for (const f of FORMATI) expect(genera(doc, f).length).toBeGreaterThan(50);
   });
 });

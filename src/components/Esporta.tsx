@@ -13,6 +13,7 @@ export default function Esporta({ nomeApp, nomeAttivo, singolo, famiglia: fam, p
   const { persone, lista } = sceltaPer === "famiglia" && fam ? fam : singolo;
   const famiglia = sceltaPer === "famiglia";
   const [ambito, setAmbito] = useState<Ambito>("tutto");
+  const [ridotto, setRidotto] = useState(false);
   const [lavoro, setLavoro] = useState<Formato | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; testo: string } | null>(null);
 
@@ -27,7 +28,7 @@ export default function Esporta({ nomeApp, nomeAttivo, singolo, famiglia: fam, p
     try {
       const E = await import("@/lib/esporta/index"); // si carica solo quando serve
       const data = new Date();
-      const doc = E.costruisciDocumento({ nomeApp, data, ambito, persone, lista: serveLaLista ? lista : undefined, famiglia });
+      const doc = E.costruisciDocumento({ nomeApp, data, ambito, persone, lista: serveLaLista ? lista : undefined, famiglia, ridotto: ridotto && famiglia });
       const nome = E.nomeFile({ nomeApp, ambito, persone: persone.map((p) => p.nome), data, formato });
       E.scarica(nome, formato, E.genera(doc, formato));
       setMsg({ ok: true, testo: `Creato ${nome}` });
@@ -53,6 +54,12 @@ export default function Esporta({ nomeApp, nomeAttivo, singolo, famiglia: fam, p
           {AMBITI.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
         </select>
       </label>
+      {famiglia && persone.length > 1 && serveIlPiano && (
+        <label className="spunta">
+          <input type="checkbox" checked={ridotto} onChange={(e) => { setRidotto(e.target.checked); setMsg(null); }} />
+          Un unico foglio ridotto per il piano della famiglia (nome, giorno, pasto, piatto, ingredienti e quantità)
+        </label>
+      )}
       <div className="riga">
         {FORMATI.map((f) => (
           <button key={f} type="button" className="sec" disabled={!!manca || lavoro !== null} onClick={() => esporta(f)}>

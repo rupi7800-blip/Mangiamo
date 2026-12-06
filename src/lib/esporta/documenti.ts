@@ -84,13 +84,35 @@ function sezioneSpesa(l: ListaEsportata): Sezione {
   return { titolo: "Lista della spesa", blocchi };
 }
 
+/** Un solo foglio ridotto per tutta la famiglia: nome, giorno, pasto, piatto e ingredienti con le quantità di ciascuno. */
+function sezioneRidotta(persone: PersonaEsportata[]): Sezione {
+  const giorni: string[] = [];
+  persone.forEach((p) => p.piano.giorni.forEach((g) => { if (!giorni.includes(g.nome)) giorni.push(g.nome); }));
+  const righe: string[][] = [];
+  for (const gn of giorni) {
+    for (const p of persone) {
+      const g = p.piano.giorni.find((x) => x.nome === gn);
+      for (const x of g?.pasti ?? []) {
+        righe.push([p.nome, gn, x.tipo, x.nome, x.ingredienti.map((i) => `${i.nome} ${quant(i.grammi)} g`).join(", ")]);
+      }
+    }
+  }
+  return {
+    titolo: "Piano della famiglia",
+    blocchi: [{ tipo: "tabella", intestazioni: ["Nome", "Giorno", "Pasto", "Piatto", "Ingredienti e quantità"], larghezze: [1.2, 1.2, 1.2, 3, 5], righe }],
+  };
+}
+
 export function costruisciDocumento(o: {
   nomeApp: string; data: Date; ambito: Ambito; persone: PersonaEsportata[]; lista?: ListaEsportata; famiglia?: boolean;
+  /** Per più persone: un unico foglio ridotto al posto di un foglio per persona. */
+  ridotto?: boolean;
 }): Documento {
   const sezioni: Sezione[] = [];
   const conPiano = o.ambito !== "spesa";
   const conSpesa = o.ambito !== "piano" && !!o.lista;
-  if (conPiano) o.persone.forEach((p) => sezioni.push(sezionePiano(p, o.persone.length > 1 || o.famiglia ? `Piano di ${p.nome}` : "Piano alimentare")));
+  if (conPiano && o.ridotto && o.persone.length > 1) sezioni.push(sezioneRidotta(o.persone));
+  else if (conPiano) o.persone.forEach((p) => sezioni.push(sezionePiano(p, o.persone.length > 1 || o.famiglia ? `Piano di ${p.nome}` : "Piano alimentare")));
   if (conSpesa && o.lista) sezioni.push(sezioneSpesa(o.lista));
   sezioni.push({ titolo: "Note", blocchi: [{ tipo: "par", testo: NOTA_MEDICA }] });
   const nomi = o.persone.map((p) => p.nome).join(", ");
