@@ -7,7 +7,7 @@ vi.mock("@anthropic-ai/sdk", () => ({
 
 import { azzeraLimiti } from "@/lib/protezione";
 import { POST } from "@/app/api/importa/route";
-import { aggiungiPianoEsempio, regolaPianiEsempio, pulisciPianiEsempio } from "@/lib/piani-esempio";
+import { aggiungiPianoEsempio, regolaPianiEsempio, pulisciPianiEsempio, pastiDaFile } from "@/lib/piani-esempio";
 import { costruisciCorpo, DATI_INIZIALI } from "@/lib/famiglia";
 import { costruisciRichiesta } from "@/lib/ia";
 import { richiestaSchema } from "@/lib/schema";
@@ -68,9 +68,33 @@ describe("piani d'esempio", () => {
     const corpo = costruisciCorpo({ ...DATI_INIZIALI, pianiEsempio: l.slice(0, 1) });
     const r = richiestaSchema.parse(corpo);
     const t = costruisciRichiesta(r, { kcal: 2000, proteineG: 100, carboidratiG: 250, grassiG: 70 });
-    expect(t).toContain("PIANI DI RIFERIMENTO");
-    expect(t).toContain("NON copiarli");
+    expect(t).toContain("FILE DELL'UTENTE");
+    expect(t).toContain("Tienine conto");
     expect(regolaPianiEsempio([])).toBe("");
     expect(costruisciCorpo(DATI_INIZIALI)).not.toHaveProperty("pianiEsempio");
+  });
+});
+
+describe("piatti dai file dell'utente", () => {
+  const piatti = [
+    { pasto: "colazione", nome: "Yogurt con noci", ingredienti: ["yogurt", "noci"] },
+    { pasto: "pranzo", nome: "Pasta al pomodoro", ingredienti: ["pasta", "pomodoro"] },
+    { pasto: "cena", nome: "Frittata di zucchine", ingredienti: ["uova", "zucchine"] },
+  ];
+  it("li conserva, li pulisce e li passa all'IA come obbligo", () => {
+    const l = aggiungiPianoEsempio([], "a.txt", "riassunto", [...piatti, { pasto: "", nome: "", ingredienti: [] } as never])!;
+    expect(l[0].piatti).toHaveLength(3);
+    expect(pulisciPianiEsempio(l)[0].piatti).toHaveLength(3);
+    const regola = regolaPianiEsempio(l);
+    expect(regola).toContain("Pasta al pomodoro");
+    expect(regola).toContain("OBBLIGO");
+  });
+  it("conta i pasti del piano che li riprendono", () => {
+    const l = aggiungiPianoEsempio([], "a.txt", "riassunto", piatti)!;
+    const mk = (nome: string, ingredienti: string[], tipo: string) => ({ tipo, nome, ingredienti: ingredienti.map((n) => ({ nome: n, quantita: "100 g" })) });
+    const piano = { giorni: [{ nome: "Lunedì", pasti: [mk("Pasta al pomodoro", ["pasta", "pomodoro"], "pranzo"), mk("Pollo con riso", ["pollo", "riso"], "cena")] }] } as never;
+    const r = pastiDaFile(piano, l);
+    expect(r.totale).toBe(2);
+    expect(r.usati).toBe(1);
   });
 });

@@ -103,7 +103,7 @@ export function costruisciCorpo(d: Dati, variaPerCasuale = false) {
       ...((ZONE as readonly string[]).includes(d.zona) ? { zona: d.zona } : {}),
     } : {}),
     ...(archivio.length ? { archivioAlimenti: archivio } : {}),
-    ...(pianiEsempio.length ? { pianiEsempio: pianiEsempio.map(({ nome, testo }) => ({ nome, testo })) } : {}),
+    ...(pianiEsempio.length ? { pianiEsempio: pianiEsempio.map(({ nome, testo, piatti }) => ({ nome, testo, ...(piatti?.length ? { piatti } : {}) })) } : {}),
   };
 }
 

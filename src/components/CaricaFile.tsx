@@ -23,7 +23,9 @@ export default function CaricaFile({ tipo, titolo, aiuto, intestazioni, haChiave
     if (!haChiave) { setMsg([{ ok: false, testo: "Inserisci prima la tua chiave IA, nella sezione «Modelli e consumi»." }]); return; }
     setLavoro(true); setMsg([]);
     const esiti: { ok: boolean; testo: string }[] = [];
-    for (const f of Array.from(files).slice(0, 5)) {
+    const tutti = Array.from(files);
+    if (tutti.length > 5) esiti.push({ ok: false, testo: `Hai scelto ${tutti.length} file: ne leggo 5 alla volta. Gli altri ${tutti.length - 5} caricali dopo.` });
+    for (const f of tutti.slice(0, 5)) {
       try {
         const c = await leggiFile(f);
         const corpo = "testo" in c ? { tipo, nome: c.nome, testo: c.testo } : { tipo, nome: c.nome, allegato: { mime: c.mime, base64: c.base64 } };
@@ -31,7 +33,7 @@ export default function CaricaFile({ tipo, titolo, aiuto, intestazioni, haChiave
         const dati = await res.json().catch(() => ({}));
         if (!res.ok) { esiti.push({ ok: false, testo: `${c.nome}: ${dati.errore || "errore"}` }); continue; }
         registra(dati.consumi);
-        esiti.push({ ok: true, testo: `${c.nome}: ${ricevi(c.nome, dati.risultato)}` });
+        esiti.push({ ok: true, testo: `${c.nome}: ${ricevi(c.nome, dati.risultato)}${"troncato" in c && c.troncato ? " Il file è molto lungo: ho letto solo l'inizio." : ""}` });
       } catch (e) {
         esiti.push({ ok: false, testo: `${f.name}: ${e instanceof ErroreFile ? e.message : "non sono riuscito a leggerlo."}` });
       }

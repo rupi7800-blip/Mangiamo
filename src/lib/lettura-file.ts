@@ -12,7 +12,7 @@ export const MAX_CARATTERI_FILE = 60_000;
 const MAX_VOCI_ZIP = 2_000, MAX_BYTES_ESPANSI = 20_000_000;
 
 export type Contenuto =
-  | { nome: string; testo: string }
+  | { nome: string; testo: string; /** Il file era più lungo del limite: l'IA ne legge solo l'inizio. */ troncato?: boolean }
   | { nome: string; mime: "application/pdf" | "image/png"; base64: string };
 
 export class ErroreFile extends Error {}
@@ -145,5 +145,5 @@ export async function leggiFile(f: { name: string; size: number; arrayBuffer(): 
   }
   testo = testo.replace(/\u0000/g, "").trim();
   if (!testo) throw new ErroreFile("Non ho trovato testo nel file.");
-  return { nome, testo: testo.length > MAX_CARATTERI_FILE ? testo.slice(0, MAX_CARATTERI_FILE) : testo };
+  return testo.length > MAX_CARATTERI_FILE ? { nome, testo: testo.slice(0, MAX_CARATTERI_FILE), troncato: true } : { nome, testo };
 }

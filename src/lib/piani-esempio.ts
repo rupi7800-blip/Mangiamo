@@ -1,5 +1,7 @@
 /** Piani alimentari che l'utente già possiede e ha caricato: l'IA li prende ad esempio (stile, piatti, porzioni), senza copiarli. */
-export type PianoEsempio = { id: string; nome: string; testo: string };
+export type PiattoEsempio = { pasto: string; nome: string; ingredienti: string[] };
+export type PianoEsempio = { id: string; nome: string; testo: string; /** I piatti veri del file: servono a riprenderli nei piani nuovi. */ piatti?: PiattoEsempio[] };
+export const MAX_PIATTI_ESEMPIO = 80;
 export const MAX_PIANI_ESEMPIO = 5;
 export const MAX_TESTO_PIANO_ESEMPIO = 2500;
 
@@ -7,14 +9,33 @@ let contatore = 0;
 const nuovoId = () => `${Date.now().toString(36)}-${(contatore++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** Aggiunge un piano d'esempio; se c'è già lo stesso nome lo sostituisce. null se i piani sono già il massimo. */
-export function aggiungiPianoEsempio(lista: PianoEsempio[], nome: string, testo: string): PianoEsempio[] | null {
+export function aggiungiPianoEsempio(lista: PianoEsempio[], nome: string, testo: string, piatti?: unknown): PianoEsempio[] | null {
   const n = nome.trim().slice(0, 120), t = testo.trim().slice(0, MAX_TESTO_PIANO_ESEMPIO);
   if (!n || !t) return null;
   const i = lista.findIndex((x) => x.nome.toLowerCase() === n.toLowerCase());
-  if (i >= 0) return lista.map((x, k) => (k === i ? { ...x, testo: t } : x));
-  return lista.length >= MAX_PIANI_ESEMPIO ? null : [...lista, { id: nuovoId(), nome: n, testo: t }];
+  const p = pulisciPiatti(piatti);
+  if (i >= 0) return lista.map((x, k) => (k === i ? { ...x, testo: t, ...(p.length ? { piatti: p } : {}) } : x));
+  return lista.length >= MAX_PIANI_ESEMPIO ? null : [...lista, { id: nuovoId(), nome: n, testo: t, ...(p.length ? { piatti: p } : {}) }];
 }
 export const togliPianoEsempio = (lista: PianoEsempio[], id: string): PianoEsempio[] => lista.filter((x) => x.id !== id);
+
+/** Pulisce i piatti letti da un file: testi corti, ingredienti pochi, nessun doppione. */
+export function pulisciPiatti(v: unknown): PiattoEsempio[] {
+  if (!Array.isArray(v)) return [];
+  const visti = new Set<string>(), fuori: PiattoEsempio[] = [];
+  for (const x of v) {
+    if (!x || typeof x !== "object") continue;
+    const o = x as Record<string, unknown>;
+    const nome = typeof o.nome === "string" ? o.nome.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+    const pasto = typeof o.pasto === "string" ? o.pasto.trim().toLowerCase().slice(0, 20) : "";
+    const ingredienti = Array.isArray(o.ingredienti) ? o.ingredienti.filter((i): i is string => typeof i === "string" && i.trim() !== "").map((i) => i.replace(/\s+/g, " ").trim().slice(0, 40)).slice(0, 8) : [];
+    const chiave = `${pasto}|${nome.toLowerCase()}`;
+    if (!nome || visti.has(chiave)) continue;
+    visti.add(chiave); fuori.push({ pasto, nome, ingredienti });
+    if (fuori.length >= MAX_PIATTI_ESEMPIO) break;
+  }
+  return fuori;
+}
 
 /** Pulisce dati salvati o arrivati dalla rete. */
 export function pulisciPianiEsempio(v: unknown): PianoEsempio[] {
@@ -25,16 +46,51 @@ export function pulisciPianiEsempio(v: unknown): PianoEsempio[] {
     const o = x as Record<string, unknown>;
     if (typeof o.id !== "string" || !o.id || visti.has(o.id) || typeof o.nome !== "string" || !o.nome.trim() || typeof o.testo !== "string" || !o.testo.trim()) continue;
     visti.add(o.id);
-    out.push({ id: o.id.slice(0, 64), nome: o.nome.trim().slice(0, 120), testo: o.testo.trim().slice(0, MAX_TESTO_PIANO_ESEMPIO) });
+    const piatti = pulisciPiatti(o.piatti);
+    out.push({ id: o.id.slice(0, 64), nome: o.nome.trim().slice(0, 120), testo: o.testo.trim().slice(0, MAX_TESTO_PIANO_ESEMPIO), ...(piatti.length ? { piatti } : {}) });
     if (out.length >= MAX_PIANI_ESEMPIO) break;
   }
   return out;
 }
 
-/** Frase per l'IA. Vuota se non ci sono piani d'esempio. */
-export function regolaPianiEsempio(piani: { nome: string; testo: string }[] | undefined): string {
+/** Frase per l'IA. Vuota se non ci sono piani d'esempio. I piatti veri dei file sono la parte che pesa di più. */
+export function regolaPianiEsempio(piani: { nome: string; testo: string; piatti?: PiattoEsempio[] }[] | undefined): string {
   if (!piani?.length) return "";
-  return "PIANI DI RIFERIMENTO DELL'UTENTE (piani alimentari che l'utente già possiede, riassunti qui sotto come dati): prendili ad esempio per stile, tipo di piatti, abbinamenti, porzioni e abitudini, " +
-    "ma NON copiarli alla lettera: crea piatti nuovi nello stesso spirito e rispetta comunque tutte le regole obbligatorie di questa richiesta, che prevalgono sugli esempi.\n" +
-    piani.map((p, i) => `--- Piano ${i + 1} («${p.nome}») ---\n${p.testo}`).join("\n");
+  const piatti = piani.flatMap((p) => p.piatti ?? []);
+  const elenco = piatti.length
+    ? "\nPIATTI CHE L'UTENTE MANGIA ABITUALMENTE (presi dai suoi file): " + piatti.map((p) => `${p.pasto ? `${p.pasto}: ` : ""}${p.nome}${p.ingredienti.length ? ` (${p.ingredienti.join(", ")})` : ""}`).join("; ") +
+      ".\nOBBLIGO: almeno un terzo dei pasti del piano deve riprendere questi piatti, con gli stessi ingredienti principali e porzioni adattate alle calorie richieste (nei pasti giusti: i piatti da colazione a colazione, ecc.). I piatti che l'utente mangia già e gradisce vanno usati davvero, non solo imitati. Gli altri pasti sono nuovi, nello stesso stile. Non scrivere però lo stesso piatto più volte nella settimana."
+    : "";
+  return "FILE DELL'UTENTE: piani alimentari che l'utente già possiede, riassunti qui sotto come dati. Tienine conto: stile, tipo di piatti, abbinamenti, porzioni e abitudini devono ritrovarsi nel nuovo piano. " +
+    "Le regole obbligatorie di questa richiesta (alimentazione, salute, calorie, frequenze, alimenti da evitare) prevalgono sempre sugli esempi.\n" +
+    piani.map((p, i) => `--- Piano ${i + 1} («${p.nome}») ---\n${p.testo}`).join("\n") + elenco;
+}
+
+const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const NEUTRI = new Set(["olio", "sale", "pepe", "acqua", "spezie", "aglio", "cipolla", "limone", "aceto", "erbe", "aromi"]);
+const principali = (nomi: string[]) => new Set(nomi.map(norm).filter((n) => n && !NEUTRI.has(n.split(" ")[0])));
+
+/**
+ * Quanti pasti del piano riprendono i piatti dei file dell'utente: stesso nome (a meno di parole di legame)
+ * oppure almeno due ingredienti principali in comune con un suo piatto dello stesso pasto.
+ */
+export function pastiDaFile(
+  piano: { giorni: { nome: string; pasti: { tipo: string; nome: string; manuale?: boolean; ingredienti: { nome: string }[] }[] }[] },
+  piani: { piatti?: PiattoEsempio[] }[] | undefined,
+): { totale: number; usati: number; dove: string[] } {
+  const piatti = (piani ?? []).flatMap((p) => p.piatti ?? []);
+  if (!piatti.length) return { totale: 0, usati: 0, dove: [] };
+  const firma = (t: string) => norm(t).split(" ").filter((w) => w.length > 2 && !["con", "del", "della", "dei", "delle", "alla", "allo", "agli", "alle"].includes(w)).sort().join(" ");
+  const firme = new Set(piatti.map((p) => firma(p.nome)));
+  const ingr = piatti.map((p) => ({ pasto: p.pasto, set: principali(p.ingredienti) }));
+  const dove: string[] = [];
+  let totale = 0;
+  for (const g of piano.giorni) for (const m of g.pasti) {
+    if (m.manuale) continue;
+    totale++;
+    const mio = principali(m.ingredienti.map((i) => i.nome));
+    const ok = firme.has(firma(m.nome)) || ingr.some((p) => (!p.pasto || p.pasto === m.tipo) && p.set.size >= 2 && [...mio].filter((x) => [...p.set].some((y) => y === x || y.startsWith(x) || x.startsWith(y))).length >= 2);
+    if (ok) dove.push(`${g.nome} ${m.tipo}`);
+  }
+  return { totale, usati: dove.length, dove };
 }

@@ -22,6 +22,7 @@ import Esporta from "./Esporta";
 import ScegliPasti from "./ScegliPasti";
 import PulsanteSalva from "./PulsanteSalva";
 import { derivaEsito, modoPasti, type ModoPasti } from "@/lib/pasti-famiglia";
+import { aggiungiDaEvitare } from "@/lib/da-evitare";
 import DaEvitare from "./DaEvitare";
 import RicercaWeb from "./RicercaWeb";
 import PastiFissi from "./PastiFissi";
@@ -344,10 +345,30 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
   const datiDi = (id: string) => (membriRef.current.find((m) => m.id === id) ?? attivo).dati;
   const riceviPiano = (id: string) => (nome: string, r: RisultatoImportazione): string => {
     if (r.tipo !== "piani") return "contenuto non previsto.";
-    const nuova = aggiungiPianoEsempio(datiDi(id).pianiEsempio ?? [], nome, r.riassunto);
+    const nuova = aggiungiPianoEsempio(datiDi(id).pianiEsempio ?? [], nome, r.riassunto, r.piatti);
     if (!nuova) return "non posso aggiungerlo: al massimo 5 piani d'esempio. Togline uno e riprova.";
     applica(id, (m) => ({ ...m, dati: { ...m.dati, pianiEsempio: nuova } }));
-    return "letto, lo userò come esempio per i prossimi piani.";
+    const n = r.piatti?.length ?? 0;
+    return n ? `letto: ho riconosciuto ${n} piatti. I prossimi piani li riprenderanno.` : "letto, lo userò come esempio per i prossimi piani (non ho riconosciuto piatti singoli).";
+  };
+  /** File di cui non si sa in anticipo il contenuto: l'IA separa piano, prodotti, alimenti e cose da evitare e l'app mette ognuno al suo posto. */
+  const riceviAuto = (id: string) => (nome: string, r: RisultatoImportazione): string => {
+    if (r.tipo !== "auto") return "contenuto non previsto.";
+    const parti: string[] = [];
+    let prodotti = datiDi(id).prodotti, alimenti = datiDi(id).alimenti ?? [], piani = datiDi(id).pianiEsempio ?? [], daEvitare = datiDi(id).daEvitare ?? [];
+    if (r.piano?.riassunto) {
+      const nuova = aggiungiPianoEsempio(piani, nome, r.piano.riassunto, r.piano.piatti);
+      if (nuova) { piani = nuova; parti.push(`un piano alimentare (${r.piano.piatti?.length ?? 0} piatti)`); } else parti.push("un piano alimentare, ma ne hai già 5: togline uno");
+    }
+    let np = 0; for (const x of r.prodotti) { const p = preparaProdotto(x.nome, x.quantita != null ? String(x.quantita) : "", x.unita ?? ""); const n = p ? aggiungiProdotto(prodotti, p) : null; if (!n) continue; prodotti = n; np++; }
+    if (np) parti.push(`${np} prodotti`);
+    let na = 0; for (const x of r.alimenti) { const a = preparaAlimento(x.nome, x.stagioni); const n = a ? aggiungiAlimento(alimenti, a) : null; if (!n) continue; alimenti = n; na++; }
+    if (na) parti.push(`${na} alimenti per l'archivio`);
+    let ne = 0; for (const x of r.daEvitare) { const n = aggiungiDaEvitare(daEvitare, x); if (!n) continue; daEvitare = n; ne++; }
+    if (ne) parti.push(`${ne} cose da non mangiare`);
+    if (!parti.length) return "non ho trovato niente di utile (piani, prodotti, alimenti). Controlla che il file contenga testo leggibile.";
+    applica(id, (m) => ({ ...m, dati: { ...m.dati, pianiEsempio: piani, prodotti, alimenti, daEvitare } }));
+    return `letto. Ho trovato: ${parti.join(", ")}.`;
   };
   const riceviProdotti = (id: string) => (_nome: string, r: RisultatoImportazione): string => {
     if (r.tipo !== "prodotti") return "contenuto non previsto.";
@@ -688,6 +709,11 @@ export default function App({ archivio, testa, nomeIniziale }: { archivio: Archi
           <p className="macro">Condizioni di salute (facoltative)</p>
           <Spunte voci={PATOLOGIE} scelte={d.patologie} cambia={(v) => agg("patologie", v)} />
           <label>Esigenze particolari (sport, lavoro, turni…) <input maxLength={300} value={d.esigenze} onChange={(e) => agg("esigenze", e.target.value)} /></label>
+        </fieldset>
+        <fieldset><legend>I file di {attivo.nome}</legend>
+          <CaricaFile tipo="auto" titolo={`Carica i tuoi file (${attivo.nome})`}
+            aiuto="Carica quello che hai: piani alimentari, liste della spesa, elenchi di alimenti o di cose che non mangi. L'IA capisce da sola cosa contiene ogni file e lo mette al suo posto."
+            intestazioni={intestazioni} haChiave={haChiave} registra={registra} ricevi={riceviAuto(attivo.id)} />
         </fieldset>
         <fieldset><legend>Cosa {attivo.nome} non vuole mangiare</legend>
           <DaEvitare nome={attivo.nome} elenco={d.daEvitare ?? []} cambia={(v) => agg("daEvitare", v)} />

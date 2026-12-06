@@ -10,7 +10,7 @@ export default function PianiEsempio({ piani, togli }: { piani: PianoEsempio[]; 
     <ul className="piani-esempio">
       {piani.map((p) => (
         <li key={p.id}>
-          <div><b>{p.nome}</b><details><summary>Cosa ha letto l'IA</summary><p className="macro" style={{ whiteSpace: "pre-wrap" }}>{p.testo}</p></details></div>
+          <div><b>{p.nome}</b><details><summary>Cosa ha letto l'IA{p.piatti?.length ? ` (${p.piatti.length} piatti)` : ""}</summary><p className="macro" style={{ whiteSpace: "pre-wrap" }}>{p.testo}</p>{p.piatti?.length ? <p className="macro"><b>Piatti riconosciuti:</b> {p.piatti.map((x) => `${x.pasto ? `${x.pasto}: ` : ""}${x.nome}`).join(" · ")}</p> : null}</details></div>
           {conferma === p.id
             ? <span><button type="button" className="sec pic" onClick={() => { togli(p.id); setConferma(null); }}>Sì, togli</button> <button type="button" className="sec pic" onClick={() => setConferma(null)}>Annulla</button></span>
             : <button type="button" className="sec pic" onClick={() => setConferma(p.id)}>Togli</button>}
